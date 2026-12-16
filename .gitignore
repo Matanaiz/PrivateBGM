@@ -1,0 +1,28 @@
+# Dependencies and builds
+node_modules/
+dist/
+target/
+.tools/
+test-results/
+playwright-report/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+*.local
+/启动后端.ps1
+/import/
+/desktop/build/project-root.json
+
+# IDE and OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Logs and temporary files
+*.log
+*.tmp
+backend.zip

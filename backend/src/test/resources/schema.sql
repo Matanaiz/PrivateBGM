@@ -1,0 +1,42 @@
+DROP ALL OBJECTS;
+
+CREATE TABLE `user` (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  username VARCHAR(64) NOT NULL UNIQUE,
+  password_hash VARCHAR(100) NOT NULL,
+  created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+);
+
+CREATE TABLE subject (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  bgm_subject_id BIGINT NOT NULL UNIQUE,
+  name VARCHAR(255) NOT NULL DEFAULT '',
+  name_cn VARCHAR(255) NOT NULL DEFAULT '',
+  cover_url VARCHAR(1000) NOT NULL DEFAULT '',
+  type INT NOT NULL DEFAULT 2,
+  air_date VARCHAR(10) NOT NULL DEFAULT '',
+  eps_count INT NOT NULL DEFAULT 0,
+  summary CLOB,
+  rating_score DECIMAL(3,1),
+  created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+);
+
+CREATE TABLE user_subject (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id BIGINT NOT NULL,
+  subject_id BIGINT NOT NULL,
+  status VARCHAR(20) NOT NULL,
+  rating DECIMAL(3,1),
+  five_plus BOOLEAN NOT NULL DEFAULT FALSE,
+  comment VARCHAR(500),
+  rated_at TIMESTAMP(3),
+  is_public BOOLEAN NOT NULL DEFAULT TRUE,
+  started_at DATE,
+  finished_at DATE,
+  created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  CONSTRAINT uk_test_user_subject UNIQUE (user_id, subject_id),
+  CONSTRAINT fk_test_user FOREIGN KEY (user_id) REFERENCES `user` (id),
+  CONSTRAINT fk_test_subject FOREIGN KEY (subject_id) REFERENCES subject (id)
+);

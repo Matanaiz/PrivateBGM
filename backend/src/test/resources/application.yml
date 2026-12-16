@@ -1,0 +1,35 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:privatebgm;MODE=MySQL;DATABASE_TO_LOWER=TRUE;NON_KEYWORDS=USER;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:schema.sql
+  cache:
+    type: caffeine
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+app:
+  auth:
+    enabled: false
+  owner:
+    username: owner
+    password: test-password
+  jwt:
+    secret: test-only-secret-test-only-secret-32bytes
+    expiration-days: 7
+  bangumi:
+    base-url: https://api.bgm.tv
+    user-agent: PrivateBGM/0.1-test
+    connect-timeout-ms: 1000
+    read-timeout-ms: 1000
+    subject-cache-hours: 24
+logging:
+  level:
+    com.privatebgm: WARN

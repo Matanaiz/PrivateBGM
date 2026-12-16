@@ -1,0 +1,38 @@
+{
+  "name": "privatebgm-desktop",
+  "version": "0.2.1",
+  "private": true,
+  "description": "PrivateBGM Windows desktop window",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test-window.cjs",
+    "test:integrated": "node test-integrated.cjs",
+    "predist": "python scripts/create_icon.py && node scripts/write-project-root.cjs",
+    "dist": "electron-builder --win portable --x64"
+  },
+  "build": {
+    "appId": "local.privatebgm.desktop",
+    "productName": "PrivateBGM",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.cjs",
+      "services.cjs",
+      "offline.html",
+      "build/**/*"
+    ],
+    "win": {
+      "icon": "build/icon.ico"
+    },
+    "portable": {
+      "artifactName": "PrivateBGM-Windows-${version}.${ext}"
+    }
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "electron": "^45.6.0",
+    "electron-builder": "^26.18.0"
+  }
+}

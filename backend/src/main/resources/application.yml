@@ -1,0 +1,45 @@
+server:
+  port: ${SERVER_PORT:8081}
+
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:mysql://127.0.0.1:3306/privatebgm?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jackson:
+    default-property-inclusion: non_null
+    time-zone: Asia/Shanghai
+  cache:
+    type: caffeine
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+  global-config:
+    banner: false
+    db-config:
+      logic-delete: false
+
+app:
+  auth:
+    enabled: ${APP_AUTH_ENABLED:false}
+  owner:
+    username: ${OWNER_USERNAME:owner}
+    password: ${OWNER_PASSWORD:}
+  jwt:
+    secret: ${JWT_SECRET:}
+    expiration-days: 7
+  bangumi:
+    mode: ${BANGUMI_MODE:AUTO}
+    base-url: ${BANGUMI_BASE_URL:https://api.bgm.tv}
+    user-agent: ${BANGUMI_USER_AGENT:PrivateBGM/0.1}
+    connect-timeout-ms: 5000
+    read-timeout-ms: 12000
+    subject-cache-hours: 24
+
+logging:
+  level:
+    com.privatebgm: INFO
+    com.privatebgm.security: WARN

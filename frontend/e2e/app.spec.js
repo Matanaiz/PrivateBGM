@@ -1,0 +1,484 @@
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { expect, test } from '@playwright/test'
+
+const subject = {
+  bgmSubjectId: 1001,
+  name: 'Test Anime',
+  nameCn: '测试动画',
+  coverUrl: '',
+  airDate: '2026-10-01',
+  epsCount: 0,
+  ratingScore: 8.8,
+  footprintId: null,
+  status: null,
+}
+
+function response(data) {
+  return { code: 0, message: 'success', data }
+}
+
+async function mockApi(page, { offline = false, withFootprint = false, unrated = false } = {}) {
+  let footprint = withFootprint ? {
+    id: 7,
+    subject,
+    status: 'COLLECT',
+    rating: unrated ? null : 8.5,
+    fivePlus: false,
+    comment: '测试短评',
+    ratedAt: unrated ? null : '2026-11-30T20:00:00',
+    isPublic: true,
+    startedAt: '2026-11-30',
+    finishedAt: '2026-11-30',
+    createdAt: '2026-11-30T20:00:00',
+    updatedAt: '2026-11-30T20:00:00',
+  } : null
+  await page.route('http://127.0.0.1:5173/api/**', async (route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    const path = url.pathname
+    const method = request.method()
+    let data = null
+
+    if (path === '/api/subjects/season') {
+      data = { year: 2026, quarter: 4, offline, records: [{ ...subject, status: footprint?.status || null, footprintId: footprint?.id || null }] }
+    } else if (path === '/api/subjects/search') {
+      data = { records: [subject], total: 1, page: 1, size: 18, offline }
+    } else if (path === '/api/subjects/1001') {
+      data = { ...subject, summary: '一段用于验证详情弹窗的温柔故事。', offline, footprintId: footprint?.id || null, status: footprint?.status || null }
+    } else if (path === '/api/footprints/overview') {
+      data = { total: footprint ? 1 : 0, collect: footprint?.status === 'COLLECT' ? 1 : 0, onHold: footprint?.status === 'ON_HOLD' ? 1 : 0 }
+    } else if (path === '/api/footprints' && method === 'GET') {
+      const keyword = (url.searchParams.get('keyword') || '').toLowerCase()
+      const matches = Boolean(footprint
+        && (!keyword || [footprint.subject.name, footprint.subject.nameCn].some((name) => name.toLowerCase().includes(keyword)))
+        && (!url.searchParams.get('status') || footprint.status === url.searchParams.get('status'))
+        && (!url.searchParams.has('rating') || footprint.rating === Number(url.searchParams.get('rating')))
+        && (url.searchParams.get('fivePlus') !== 'true' || footprint.fivePlus)
+        && (url.searchParams.get('unrated') !== 'true' || footprint.rating === null))
+      data = { records: matches ? [footprint] : [], total: matches ? 1 : 0, page: 1, size: 12 }
+    } else if (path === '/api/footprints' && method === 'POST') {
+      const payload = request.postDataJSON()
+      footprint = {
+        id: 7,
+        subject,
+        status: payload.status,
+        rating: payload.rating,
+        fivePlus: payload.fivePlus,
+        comment: payload.comment,
+        ratedAt: null,
+        isPublic: true,
+        startedAt: '2026-11-30',
+        finishedAt: payload.status === 'COLLECT' ? '2026-11-30' : null,
+        createdAt: '2026-11-30T20:00:00',
+        updatedAt: '2026-11-30T20:00:00',
+      }
+      data = footprint
+    } else if (path === '/api/footprints/7' && method === 'PUT') {
+      footprint = { ...footprint, ...request.postDataJSON(), updatedAt: '2026-11-30T20:01:00' }
+      data = footprint
+    } else if (path === '/api/stats/summary') {
+      const quarters = Array.from({ length: 60 }, (_, index) => ({
+        quarter: `${2012 + Math.floor(index / 4)}-Q${(index % 4) + 1}`,
+        count: (index % 3) + 1,
+      }))
+      const knownTotal = quarters.reduce((total, item) => total + item.count, 0)
+      data = { total: knownTotal + 2, quarters, unknownCount: 2 }
+    }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(response(data)) })
+  })
+}
+
+test('访客可以浏览、搜索、加入和编辑足迹并查看图表', async ({ page }) => {
+  const runtimeErrors = []
+  page.on('pageerror', (error) => {
+    runtimeErrors.push(error.message)
+    console.error('PAGE RUNTIME ERROR:', error.message)
+  })
+  page.on('console', (message) => {
+    if (message.type() === 'error') console.error('BROWSER CONSOLE:', message.text())
+  })
+  page.on('requestfailed', (request) => console.error('REQUEST FAILED:', request.url(), request.failure()?.errorText))
+  await mockApi(page)
+  await page.goto('/')
+
+  await expect(page.getByRole('heading', { name: '2026 年 · 冬季新番' })).toBeVisible()
+  await expect(page.getByText('测试动画', { exact: true })).toBeVisible()
+  await page.screenshot({ path: 'test-results/home-desktop.png', fullPage: true })
+
+  await page.getByRole('button', { name: '查看 测试动画 详情' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('一段用于验证详情弹窗的温柔故事。')).toBeVisible()
+  await expect(dialog.getByText('章节列表')).toHaveCount(0)
+  await dialog.locator('.el-radio-button').filter({ hasText: '看完' }).click()
+  await expect(dialog.getByRole('radio', { name: '看完', exact: true })).toBeChecked()
+  await dialog.locator('.el-rate__item').nth(4).hover({ position: { x: 20, y: 10 } })
+  await dialog.locator('.el-rate__item').nth(4).click({ position: { x: 20, y: 10 } })
+  await expect(dialog.locator('.rating-number')).toHaveText('5 星')
+  await dialog.getByRole('button', { name: '5+', exact: true }).click()
+  await expect(dialog.getByRole('button', { name: '5+', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await dialog.getByPlaceholder('短评（可选）').fill('添加前短评')
+  await page.screenshot({ path: 'test-results/search-add-editor.png', fullPage: true })
+  const createRequest = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/footprints' && request.method() === 'POST')
+  await dialog.getByRole('button', { name: '保存到足迹' }).click()
+  expect((await createRequest).postDataJSON()).toMatchObject({
+    status: 'COLLECT', rating: 10, fivePlus: true, comment: '添加前短评',
+  })
+  await expect(dialog.getByText('已在足迹中 · 看完')).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  await page.getByRole('link', { name: '搜索', exact: true }).click()
+  await page.getByRole('searchbox', { name: '搜索番剧名称' }).fill('测试')
+  await expect(page.getByText('找到 1 条相关结果')).toBeVisible()
+  await expect(page.getByText('测试动画', { exact: true })).toBeVisible()
+
+  await page.getByRole('link', { name: '我的足迹', exact: true }).click()
+  await expect(page.getByText('全部足迹')).toBeVisible()
+  await expect(page.getByText('测试动画', { exact: true })).toBeVisible()
+  await expect(page.getByText('观看进度')).toHaveCount(0)
+  const fivePlusCard = page.locator('.footprint-card.is-five-plus')
+  await expect(fivePlusCard).toHaveCount(1)
+  await expect(fivePlusCard).toHaveCSS('border-top-color', 'rgb(233, 133, 145)')
+  await expect(fivePlusCard.getByText('特别推荐')).toHaveCount(0)
+  await expect(fivePlusCard.locator('.five-plus-seal')).toHaveCount(0)
+  await page.screenshot({ path: 'test-results/footprint-five-plus.png', fullPage: true })
+  const saveButton = page.getByRole('button', { name: '保存修改' })
+  await expect(saveButton).toBeDisabled()
+  await page.getByPlaceholder('短评').fill('浏览器测试短评')
+  await expect(saveButton).toBeEnabled()
+  await saveButton.click()
+  await expect(page.getByText('足迹已保存')).toBeVisible()
+  await expect(saveButton).toBeDisabled()
+
+  await page.getByRole('link', { name: '统计', exact: true }).click()
+  await expect(page.getByText('播出季度与番剧数量')).toBeVisible()
+  await expect(page.locator('canvas')).toBeVisible()
+  await page.screenshot({ path: 'test-results/stats-desktop.png', fullPage: true })
+  expect(runtimeErrors).toEqual([])
+})
+
+test('未评分足迹初始禁用保存修改，编辑后才启用', async ({ page }) => {
+  await mockApi(page, { withFootprint: true, unrated: true })
+  await page.goto('/footprints')
+  await expect(page.locator('.rating-number')).toHaveText('未评分')
+  const saveButton = page.getByRole('button', { name: '保存修改' })
+  await expect(saveButton).toBeDisabled()
+  await page.getByPlaceholder('短评').fill('修改未评分足迹')
+  await expect(saveButton).toBeEnabled()
+})
+
+test('足迹可按名称搜索并叠加状态筛选', async ({ page }) => {
+  await mockApi(page, { withFootprint: true })
+  await page.goto('/footprints')
+  const search = page.getByPlaceholder('搜索足迹中的番剧')
+  await expect(search).toBeVisible()
+  await expect(page.getByText('测试动画', { exact: true })).toBeVisible()
+
+  const noMatchRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url())
+    return url.pathname === '/api/footprints' && url.searchParams.get('keyword') === '不存在'
+  })
+  await search.fill('不存在')
+  await noMatchRequest
+  await expect(page.getByRole('heading', { name: '没有符合条件的足迹' })).toBeVisible()
+
+  const matchRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url())
+    return url.pathname === '/api/footprints' && url.searchParams.get('keyword') === '测试'
+  })
+  await search.fill('测试')
+  await matchRequest
+  await expect(page.getByText('测试动画', { exact: true })).toBeVisible()
+  await page.screenshot({ path: 'test-results/footprints-search.png', fullPage: true })
+
+  const combinedRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url())
+    return url.pathname === '/api/footprints' && url.searchParams.get('keyword') === '测试'
+      && url.searchParams.get('status') === 'ON_HOLD'
+  })
+  await page.getByRole('tab', { name: '搁置', exact: true }).click()
+  await combinedRequest
+  await expect(page.getByRole('heading', { name: '没有符合条件的足迹' })).toBeVisible()
+})
+
+test('离线季度、搜索和详情都明确提示本地资料', async ({ page }) => {
+  await mockApi(page, { offline: true })
+  await page.goto('/')
+  await expect(page.getByText('离线数据：来自本地缓存／快照，资料可能不是最新。')).toBeVisible()
+
+  await page.getByRole('link', { name: '搜索', exact: true }).click()
+  await page.getByRole('searchbox', { name: '搜索番剧名称' }).fill('测试')
+  await expect(page.getByText('找到 1 条相关结果')).toBeVisible()
+  await expect(page.getByText('离线数据：来自本地缓存／快照，资料可能不是最新。')).toBeVisible()
+
+  await page.getByRole('button', { name: '查看 测试动画 详情' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('离线数据：来自本地缓存／快照，资料可能不是最新。')).toBeVisible()
+  await expect(dialog.getByText('数据来源：本地缓存／快照（原始资料来自番组计划）')).toBeVisible()
+  await dialog.getByRole('button', { name: '保存到足迹' }).click()
+  await expect(dialog.getByText('已在足迹中 · 搁置')).toBeVisible()
+})
+
+test('足迹默认按播出时间排序，并支持评分筛选、卡片动效和手机布局', async ({ page }) => {
+  await mockApi(page, { withFootprint: true })
+  const defaultSortRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url())
+    return url.pathname === '/api/footprints' && url.searchParams.get('sort') === 'AIR_DATE' && url.searchParams.get('order') === 'desc'
+  })
+  await page.goto('/footprints')
+  await defaultSortRequest
+  await expect(page.getByText('测试动画', { exact: true })).toBeVisible()
+  await expect(page.locator('.sort-select')).toContainText('按播出时间')
+  await page.locator('.sort-select').click()
+  await expect(page.getByRole('option', { name: '按完成时间', exact: true })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+
+  const card = page.locator('.footprint-card')
+  await expect(card.locator('.finished-date')).toHaveCount(0)
+  await card.hover()
+  await expect(card).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, -3)')
+
+  async function selectRating(label) {
+    await page.locator('.rating-filter').click()
+    await page.getByRole('option', { name: label, exact: true }).click()
+  }
+
+  await expect(page.locator('.rating-number')).toHaveText('3.5 星')
+  await selectRating('3.5')
+  await expect(page.getByText('测试动画', { exact: true })).toBeVisible()
+  await selectRating('5')
+  await expect(page.getByRole('heading', { name: '没有符合条件的足迹' })).toBeVisible()
+  await expect(page.getByText('测试动画', { exact: true })).toHaveCount(0)
+  await selectRating('全部')
+  await expect(page.getByText('测试动画', { exact: true })).toBeVisible()
+  await expect(page.locator('.el-select-dropdown:visible')).toHaveCount(0)
+  await expect(page.locator('.rating-filter')).toContainText('全部')
+  await page.locator('.rating-filter').click()
+  await expect(page.getByRole('option', { name: '5+', exact: true })).toBeVisible()
+  await expect(page.getByRole('option', { name: '未评分', exact: true })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+
+  const ratingAscRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url())
+    return url.pathname === '/api/footprints' && url.searchParams.get('sort') === 'RATING' && url.searchParams.get('order') === 'asc'
+  })
+  await page.locator('.sort-select').click()
+  await page.getByRole('option', { name: '评分升序', exact: true }).click()
+  await ratingAscRequest
+
+  const createdAtRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url())
+    return url.pathname === '/api/footprints' && url.searchParams.get('sort') === 'CREATED_AT' && url.searchParams.get('order') === 'desc'
+  })
+  await page.locator('.sort-select').click()
+  await page.getByRole('option', { name: '按添加时间', exact: true }).click()
+  await createdAtRequest
+  await page.screenshot({ path: 'test-results/footprints-desktop.png', fullPage: true })
+
+  await page.setViewportSize({ width: 375, height: 812 })
+  const dimensions = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: window.innerWidth }))
+  expect(dimensions.width).toBeLessThanOrEqual(dimensions.viewport + 1)
+  await page.screenshot({ path: 'test-results/footprints-mobile.png', fullPage: true })
+})
+
+test('手机首屏无横向溢出且主要导航可用', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await mockApi(page)
+  await page.goto('/')
+  await expect(page.getByText('测试动画', { exact: true })).toBeVisible()
+  const dimensions = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: window.innerWidth }))
+  expect(dimensions.width).toBeLessThanOrEqual(dimensions.viewport + 1)
+  await page.screenshot({ path: 'test-results/home-mobile.png', fullPage: true })
+  await page.getByRole('link', { name: '统计', exact: true }).click()
+  await expect(page.locator('canvas')).toBeVisible()
+})
+
+test('长页面可通过悬浮按钮返回顶部或底部', async ({ page }) => {
+  await mockApi(page)
+  await page.goto('/')
+  await expect(page.getByText('测试动画', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '返回顶部', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '返回底部', exact: true })).toHaveCount(0)
+
+  await page.evaluate(() => {
+    document.querySelector('.page-container').style.minHeight = '1800px'
+  })
+  const backToTop = page.getByRole('button', { name: '返回顶部', exact: true })
+  const backToBottom = page.getByRole('button', { name: '返回底部', exact: true })
+  await expect(backToBottom).toBeVisible()
+  await page.screenshot({ path: 'test-results/back-to-bottom.png' })
+  await backToBottom.click()
+  await expect.poll(() => page.evaluate(() => window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2)).toBe(true)
+  await expect(backToTop).toBeVisible()
+  await expect(backToBottom).toHaveCount(0)
+  await page.screenshot({ path: 'test-results/back-to-top.png' })
+
+  await backToTop.click()
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
+  await expect(backToTop).toHaveCount(0)
+  await expect(backToBottom).toBeVisible()
+})
+
+test('搜索和条目详情显示获取信息动画', async ({ page }) => {
+  await mockApi(page)
+  let releaseSearch
+  const searchGate = new Promise((resolve) => { releaseSearch = resolve })
+  await page.route('http://127.0.0.1:5173/api/subjects/search**', async (route) => {
+    await searchGate
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(response({ records: [subject], total: 1, page: 1, size: 18, offline: false })),
+    })
+  })
+  await page.goto('/search')
+  await page.getByRole('searchbox', { name: '搜索番剧名称' }).fill('测试')
+  await expect(page.getByRole('status').filter({ hasText: '正在获取番剧信息' })).toBeVisible()
+  const loadingImage = page.locator('.fetching .loading-visual img')
+  await expect(loadingImage).toBeVisible()
+  await expect.poll(() => loadingImage.evaluate((image) => image.currentSrc.endsWith('/media/loading.gif'))).toBe(true)
+  const searchProgress = page.getByRole('progressbar', { name: '加载进度' })
+  await expect(searchProgress).toBeVisible()
+  await expect(searchProgress).toHaveAttribute('aria-valuemax', '100')
+  const initialProgress = Number(await searchProgress.getAttribute('aria-valuenow'))
+  await expect.poll(async () => Number(await searchProgress.getAttribute('aria-valuenow'))).toBeGreaterThan(initialProgress)
+  expect(Number(await searchProgress.getAttribute('aria-valuenow'))).toBeLessThanOrEqual(99)
+  await page.screenshot({ path: 'test-results/loading-gif.png', fullPage: true })
+  releaseSearch()
+  await expect(page.getByText('找到 1 条相关结果')).toBeVisible()
+  await expect(searchProgress).toHaveCount(0)
+
+  await page.route('http://127.0.0.1:5173/api/subjects/1001', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(response({ ...subject, summary: '简介', offline: false })),
+    })
+  })
+  await page.getByRole('button', { name: '查看 测试动画 详情' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '正在获取条目信息' })).toBeVisible()
+  await expect(page.getByRole('dialog').getByText('简介')).toBeVisible()
+})
+
+test('头像图标生效且减少动态效果时使用静态加载帧', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await mockApi(page)
+  await page.route('http://127.0.0.1:5173/api/subjects/search**', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(response({ records: [subject], total: 1, page: 1, size: 18, offline: false })),
+    })
+  })
+  await page.goto('/search')
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/favicon.png')
+  await expect(page.locator('.brand-mark')).toHaveAttribute('src', '/media/app-icon.jpg')
+  await expect.poll(() => page.locator('.brand-mark').evaluate((image) => image.naturalWidth)).toBe(1080)
+  await page.getByRole('searchbox', { name: '搜索番剧名称' }).fill('测试')
+  const loadingImage = page.locator('.fetching .loading-visual img')
+  await expect(loadingImage).toBeVisible()
+  await expect(loadingImage).toHaveJSProperty('currentSrc', 'http://127.0.0.1:5173/media/loading-static.png')
+})
+
+test('首页和搜索的季度选项仅显示季节名称', async ({ page }) => {
+  await mockApi(page)
+  await page.goto('/')
+  await page.locator('.quarter-select').click()
+  await expect(page.getByRole('option')).toHaveText(['春季', '夏季', '秋季', '冬季'])
+  await expect(page.getByRole('option', { name: /Q[1-4]/ })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+
+  await page.getByRole('link', { name: '搜索', exact: true }).click()
+  await page.locator('.filter-year').click()
+  await page.getByRole('option', { name: '2026 年', exact: true }).click()
+  await page.locator('.filter-quarter').click()
+  await expect(page.getByRole('option')).toHaveText(['春季', '夏季', '秋季', '冬季'])
+  await expect(page.getByRole('option', { name: /Q[1-4]/ })).toHaveCount(0)
+})
+
+test('播出季度统计包含全部足迹并支持滑块和手机布局', async ({ page }) => {
+  await mockApi(page)
+  await page.goto('/stats')
+  await expect(page.getByRole('heading', { name: '播出季度与番剧数量' })).toBeVisible()
+  await expect(page.getByText('足迹中一共', { exact: true })).toBeVisible()
+  await expect(page.locator('.annual-summary strong')).toHaveText('122')
+  await expect(page.getByText('另有 2 部播出日期未知')).toBeVisible()
+  await expect(page.getByText('统计「看完」和「搁置」记录，按播出季度归组，不统计评分、集数或观看时长。')).toBeVisible()
+  await expect(page.getByText('拖动图表或底部滑块，左右查看其他季度')).toBeVisible()
+  const canvas = page.locator('.stats-chart canvas')
+  await expect(canvas).toBeVisible()
+  await page.waitForTimeout(800)
+
+  const beforeDrag = await canvas.screenshot()
+  const bounds = await canvas.boundingBox()
+  expect(bounds).not.toBeNull()
+  const sliderY = bounds.y + bounds.height - 22
+  await page.mouse.move(bounds.x + bounds.width * 0.85, sliderY)
+  await page.mouse.down()
+  await page.mouse.move(bounds.x + bounds.width * 0.55, sliderY, { steps: 16 })
+  await page.mouse.up()
+  await page.waitForTimeout(500)
+  const afterDrag = await canvas.screenshot()
+  expect(beforeDrag.equals(afterDrag)).toBe(false)
+  await page.screenshot({ path: 'test-results/stats-air-quarters.png', fullPage: true })
+
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.reload()
+  await expect(page.locator('.stats-chart canvas')).toBeVisible()
+  await page.waitForTimeout(800)
+  const dimensions = await page.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: window.innerWidth }))
+  expect(dimensions.width).toBeLessThanOrEqual(dimensions.viewport + 1)
+  await page.screenshot({ path: 'test-results/stats-air-quarters-mobile.png', fullPage: true })
+})
+
+test('主页可在 2019 年下面输入更早年份', async ({ page }) => {
+  await mockApi(page)
+  await page.goto('/')
+  await page.locator('.year-select').click()
+  await expect(page.getByRole('option')).toHaveText([
+    '2026 年', '2025 年', '2024 年', '2023 年', '2022 年', '2021 年', '2020 年', '2019 年', '输入年份…',
+  ])
+  await page.getByRole('option', { name: '输入年份…', exact: true }).click()
+  const prompt = page.locator('.el-message-box')
+  await expect(prompt).toBeVisible()
+  await prompt.locator('input').fill('2018')
+  const customYearRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url())
+    return url.pathname === '/api/subjects/season' && url.searchParams.get('year') === '2018'
+  })
+  await prompt.getByRole('button', { name: '查询', exact: true }).click()
+  await customYearRequest
+  await expect(prompt).toBeHidden()
+  await expect(page.getByRole('heading', { name: '2018 年 · 冬季新番' })).toBeVisible()
+  await expect(page.locator('.year-select')).toContainText('2018 年')
+  await page.screenshot({ path: 'test-results/home-custom-year.png', fullPage: true })
+
+  await page.locator('.year-select').click()
+  await expect(page.getByRole('option', { name: '2018 年', exact: true })).toBeVisible()
+  await page.getByRole('option', { name: '输入年份…', exact: true }).click()
+  await prompt.locator('input').fill('18')
+  await prompt.getByRole('button', { name: '查询', exact: true }).click()
+  await expect(prompt.getByText('请输入四位年份')).toBeVisible()
+  await prompt.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(page.locator('.year-select')).toContainText('2018 年')
+})
+
+test('桌面启动页使用模拟进度条并最终停在 99%', async ({ page }) => {
+  const startupUrl = `${pathToFileURL(path.resolve(process.cwd(), '../desktop/offline.html')).href}?loading=1`
+  await page.clock.install()
+  await page.goto(startupUrl)
+  const progress = page.getByRole('progressbar', { name: '启动进度' })
+  await expect(progress).toBeVisible()
+  await expect(page.locator('#message')).toBeHidden()
+  await expect(page.getByText('首次启动需要一些时间。')).toHaveCount(0)
+  await page.clock.runFor(60000)
+  await expect(progress).toHaveAttribute('aria-valuenow', '99')
+  await expect(page.locator('#progress-number')).toHaveText('99%')
+  await page.clock.runFor(150)
+  await expect.poll(() => page.locator('#progress-fill').evaluate((fill) => (
+    fill.getBoundingClientRect().width / fill.parentElement.getBoundingClientRect().width
+  ))).toBeGreaterThan(0.98)
+  await page.screenshot({ path: 'test-results/startup-loading.png', fullPage: true, animations: 'disabled' })
+})

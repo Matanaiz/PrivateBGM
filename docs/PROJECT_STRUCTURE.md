@@ -1,0 +1,102 @@
+# PrivateBGM 项目结构与关键实现
+
+## 1. 整体数据流
+
+1. 浏览器只请求本站 `/api`，不会直接连接 `api.bgm.tv`。
+2. `SubjectController` 接收季度、搜索和详情请求，`SubjectService` 组合业务数据。
+3. 所有 Bangumi 网络调用集中在 `BangumiClient`：统一 User-Agent、超时、异常与 429 指数退避。
+4. `ONLINE` 严格访问上游；`AUTO` 在网络、5xx、429 等上游故障时回退；`OFFLINE` 不发起任何 Bangumi 请求。本地参数 400 不会被自动回退吞掉。
+5. 搜索和季度列表在线时返回精简数据；条目详情写入 `subject` 作为长期本地缓存，在线默认 24 小时刷新，离线允许读取过期缓存。
+6. 本地资料合并 MySQL 缓存与 `resources/offline/catalog.json` 快照，按 Bangumi ID 去重；快照条目在查看详情或添加足迹时入库。
+7. 添加足迹时，`FootprintService` 获取或创建条目，再写入带 `user_id` 的 `user_subject`。足迹持久化在 MySQL，不依赖浏览器 localStorage。
+8. 播出季度统计查询当前用户全部足迹，按关联条目的 `air_date` 在 Java 中校验月份并换算为自然季度，使用 `TreeMap` 按 `YYYY-Q1` 至 `YYYY-Q4` 升序返回；看完和搁置都计入，日期缺失或无效的记录单独计入 `unknownCount`。
+
+## 2. 后端目录
+
+| 目录/文件 | 作用 |
+| --- | --- |
+| `bangumi/BangumiClient` | 搜索、季度月份浏览、条目详情；250/500/1000ms 退避，最多额外重试 3 次 |
+| `bangumi/BangumiMode` | `ONLINE`、`AUTO`、`OFFLINE` 三种数据模式 |
+| `bangumi/BangumiModels` | Bangumi 响应模型，忽略上游新增字段，避免接口变更导致反序列化失败 |
+| `config/CacheConfig` | 搜索 10 分钟、季度月份 30 分钟的 Caffeine 缓存 |
+| `config/SecurityConfig` | 无状态 Security、CORS、JWT Filter、本地认证开关 |
+| `config/AppInitializer` | 初始化个人用户，密码只保存 BCrypt 哈希 |
+| `security/CurrentUserService` | 认证开启时读取 JWT 用户，本地关闭认证时使用 owner |
+| `subject/SubjectService` | 在线请求、离线回退、条目缓存、足迹角标合并、季度与搜索业务 |
+| `subject/OfflineCatalogService` | 启动时读取并校验只读 JSON 快照，拒绝无效或重复 Bangumi ID |
+| `resources/offline/catalog.json` | 36 部已核验真实条目的首批快照；记录来源和同步时间，无伪造评分 |
+| `footprint/FootprintService` | 增删改查、重复检测、5+、评分时间和手动状态完成日期联动 |
+| `stats/StatsService` | 全部足迹按 `air_date` 自然季度升序汇总，返回季度、总数及日期未知数量 |
+| `common/GlobalExceptionHandler` | 400/401/404/409/429/500 统一错误结构 |
+
+### 后端基础配置
+
+`application.yml` 只提供非敏感默认值，数据库密码、JWT 密钥、初始密码通过环境变量覆盖。MyBatis-Plus 开启下划线转驼峰并注册分页拦截器，分页单页最多 100 条。
+
+### 数据表关系
+
+```text
+user (1) ────────< user_subject >──────── (1) subject
+                       │
+                       ├─ status: COLLECT / ON_HOLD
+                       ├─ rating: 5～10，0.5 分一档，可空
+                       ├─ five_plus: 仅 rating=10 时有效
+                       ├─ rated_at: 评分变化时更新
+                       └─ finished_at: 状态完成日期（不参与播出季度统计）
+```
+
+`(user_id, subject_id)` 唯一约束是防止重复足迹的最终保障；业务层同时返回友好的 409 和已有记录。新表不包含进度字段；既有数据库的遗留列不会被应用自动删除，也不会被读取或写入。
+
+## 3. 前端目录
+
+| 目录/文件 | 作用 |
+| --- | --- |
+| `api/client.js` | Axios 实例、Token 头、统一 `{code,message,data}` 解包、错误提示 |
+| `api/subjects.js` | 季度、搜索、详情接口 |
+| `api/footprints.js` | 足迹列表、概览、添加、更新、删除接口 |
+| `stores/footprints.js` | 足迹分页、筛选、排序、概览及变更后的同步 |
+| `components/SubjectCard` | 响应式封面卡片、Bangumi 评分、状态角标、键盘访问 |
+| `components/SubjectDialog` | 详情、折叠简介、加入足迹、离线与数据来源提示 |
+| `components/OfflineNotice` | 统一的本地缓存／快照提示 |
+| `components/SimulatedProgress` | 按时间平滑推进的模拟进度条，实际任务完成前封顶 99%，组件卸载时清理计时器 |
+| `components/FetchingAnimation` | 角色 GIF、功能性加载文案及模拟进度条，供季度、搜索和条目详情加载页复用 |
+| `components/RatingInput` | 半星评分与 5+ 联动，低分自动取消 5+ |
+| `components/FootprintCard` | 状态、评分、短评的完整编辑和删除确认 |
+| `views/HomeView` | 当季三个月合并结果、季度切换、离线空结果说明 |
+| `views/SearchView` | 300ms 防抖、年份/季度筛选、分页、本地资料提示 |
+| `views/FootprintsView` | 三个概览数字、状态 Tab、四种排序 |
+| `views/StatsView` | 按需加载 ECharts 播出季度柱状图，季度以起始月份 1／4／7／10 月标注；显示全部足迹总数和日期未知数量，`dataZoom` 支持拖动、滚轮、触摸及底部滑块 |
+
+路由按页面懒加载，ECharts 只注册柱状图、网格、提示、无障碍、`DataZoomComponent` 和 Canvas 渲染器，避免把全部图表类型打入统计页。桌面默认显示最新 18 个有记录的季度，手机默认显示最新 10 个，滑块可查看其余季度。
+
+### 桌面启动页
+
+`desktop/offline.html` 同时承担启动加载页和错误重连页。加载时显示角色 GIF、标题及模拟进度条，隐藏旧加载说明；进度按 `100 × (1 - exp(-elapsed / 3500))` 推进，最高 99%，实际服务就绪后由 Electron 跳转至网站。`pagehide` 时清理计时器；启动失败时显示真实错误和重新连接按钮，不继续伪装加载。`desktop/test-integrated.cjs` 在真实 Electron 窗口中验证启动页、前后端启动和自有服务清理。
+
+## 4. 认证设计
+
+本地默认 `APP_AUTH_ENABLED=false`：Security 放行接口，`CurrentUserService` 固定使用初始化的 owner，因此页面无登录墙。
+
+启用认证时：
+
+1. 设置足够长的随机 `JWT_SECRET`。
+2. 设置 `APP_AUTH_ENABLED=true`。
+3. 使用 `POST /api/auth/login` 获取有效期 7 天的 JWT。
+4. 前端 Axios 会读取 `localStorage.privatebgm_token` 并自动附加 Bearer Token；401 时清除失效 Token。
+
+当前按需求不提供登录页面，后续开启认证时需要补充登录页和路由守卫。
+
+## 5. 测试设计
+
+后端测试使用 H2 的 MySQL 兼容模式，不依赖真实 MySQL。`FootprintFlowIntegrationTest` 覆盖 5+ 创建、重复添加 409、手动改为看完、降分取消 5+、状态筛选和播出季度统计；`OfflineModeIntegrationTest` 验证 OFFLINE 不调用 Bangumi、快照搜索与季度筛选、过期缓存读取、离线条目入库及足迹持久化；`SubjectServiceTest` 验证 AUTO 仅对上游故障回退、ONLINE 不回退以及本地 400 不被吞掉。
+
+前端 Playwright 测试通过精确的 `/api/**` 地址模拟后端，避免拦截 `/src/api/` 前端源码。测试开发服务器由 Playwright 自动启动并在结束后关闭，不遗留 Node/Vite 进程。场景覆盖桌面、手机、核心足迹流程、离线季度／搜索／详情提示，以及播出季度图表的滑块拖动前后像素变化和手机横向溢出检查。加载测试还会延迟搜索响应，验证进度增长、不超过 99 且请求结束后消失；桌面启动页使用虚拟时间推进 60 秒，检查文本、ARIA 数值和进度条宽度均到达 99% 封顶状态。
+
+## 6. 当前验证边界
+
+- 后端编译、上下文、足迹、离线接口和模式单元测试使用 H2，已通过。
+- 前端构建和本机 Edge 桌面／手机／离线模拟流程已通过。
+- 自动化测试不读取或猜测用户密码，不写入真实 MySQL；代码更新后的真实 MySQL 行为需重启用户本机后端后确认。
+- 本机到 `api.bgm.tv` 的实时连接此前不可用，因此默认 AUTO 会走本地资料；真实上游恢复连通性可在线验证。
+- 快照只有首批 36 部条目，不代表完整 Bangumi 数据库，也不能保证当前季度覆盖。
+- Docker 配置仅生成，未执行镜像构建或实际部署。

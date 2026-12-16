@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PrivateBGM</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; color: #34443f; background: #f6f4ef; font-family: "Microsoft YaHei", sans-serif; }
+    main { width: min(480px, 100%); padding: 36px; text-align: center; background: #fff; border: 1px solid #e5e8e2; border-radius: 20px; }
+    h1 { margin: 0 0 14px; font-size: 24px; }
+    p { margin: 8px 0; color: #68756f; line-height: 1.8; overflow-wrap: anywhere; }
+    button { margin-top: 22px; padding: 10px 22px; color: #fff; background: #527b71; border: 0; border-radius: 10px; cursor: pointer; font: inherit; }
+    button:hover { background: #42685f; }
+    .loading-visual, .loading-visual img { display: block; width: 150px; height: 150px; margin: 0 auto 4px; }
+    .loading-visual img { object-fit: contain; }
+    .startup-progress { display: flex; align-items: center; gap: 12px; margin-top: 26px; }
+    .progress-track { height: 7px; flex: 1; overflow: hidden; border-radius: 999px; background: #e9efeb; }
+    .progress-fill { width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #a9c3b8, #6f9b8d); transition: width 100ms linear; }
+    .progress-number { min-width: 38px; color: #789187; font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
+    [hidden] { display: none !important; }
+    @media (prefers-reduced-motion: reduce) {
+      .progress-fill { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <picture id="spinner" class="loading-visual" hidden>
+      <source media="(prefers-reduced-motion: reduce)" srcset="build/loading-static.png">
+      <img src="build/loading.gif" alt="" width="150" height="150">
+    </picture>
+    <h1 id="title">正在启动 PrivateBGM</h1>
+    <p id="message" hidden></p>
+    <div id="startup-progress" class="startup-progress" role="progressbar" aria-label="启动进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
+      <div class="progress-track" aria-hidden="true"><div id="progress-fill" class="progress-fill"></div></div>
+      <span id="progress-number" class="progress-number">0%</span>
+    </div>
+    <button id="retry" type="button" hidden>重新连接</button>
+  </main>
+  <script>
+    const params = new URLSearchParams(location.search)
+    const loading = params.get('loading') === '1'
+    const message = document.getElementById('message')
+    const progress = document.getElementById('startup-progress')
+    document.getElementById('spinner').hidden = !loading
+    document.getElementById('retry').hidden = loading
+    document.getElementById('title').textContent = loading ? '正在启动 PrivateBGM' : 'PrivateBGM 暂未启动'
+    message.hidden = loading
+    message.textContent = loading ? '' : (params.get('message') || '无法连接本地服务。')
+    progress.hidden = !loading
+
+    let progressTimer
+    if (loading) {
+      const startedAt = performance.now()
+      const updateProgress = () => {
+        const elapsed = performance.now() - startedAt
+        const value = Math.min(99, 100 * (1 - Math.exp(-elapsed / 3500)))
+        const displayed = Math.floor(value)
+        document.getElementById('progress-fill').style.width = `${value}%`
+        document.getElementById('progress-number').textContent = `${displayed}%`
+        progress.setAttribute('aria-valuenow', String(displayed))
+      }
+      updateProgress()
+      progressTimer = window.setInterval(updateProgress, 100)
+      window.addEventListener('pagehide', () => window.clearInterval(progressTimer), { once: true })
+    }
+
+    document.getElementById('retry').addEventListener('click', () => {
+      const target = params.get('target')
+      if (target) location.href = target
+    })
+  </script>
+</body>
+</html>
