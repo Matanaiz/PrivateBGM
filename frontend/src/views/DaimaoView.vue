@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 const THINKING_DURATION_MS = 3000
 
@@ -9,9 +9,8 @@ const answer = ref('')
 const quota = ref(0)
 const stage = ref('editing')
 const reducedMotion = ref(false)
-const chatScroll = ref(null)
 const messages = ref([
-  { id: 0, role: 'assistant', text: '我是呆猫。你可以问一个关于动画的问题。' },
+  { id: 0, role: 'assistant', text: '老大，有什么事喵' },
 ])
 
 let thinkingTimer
@@ -79,11 +78,6 @@ function updateMotionPreference() {
   reducedMotion.value = Boolean(motionQuery?.matches)
 }
 
-watch(() => [stage.value, messages.value.length], async () => {
-  await nextTick()
-  if (chatScroll.value) chatScroll.value.scrollTop = chatScroll.value.scrollHeight
-})
-
 onMounted(() => {
   motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
   updateMotionPreference()
@@ -101,9 +95,8 @@ onBeforeUnmount(() => {
     <div class="page-head">
       <div>
         <h1>呆猫</h1>
-        <p class="page-description">呆猫在工位上。提问前，先取得提问次数。</p>
+        <p class="page-description">呆猫不是什么都知道，呆猫只知道呆猫知道的</p>
       </div>
-      <span class="quota-badge" :class="{ 'has-quota': quota > 0 }">提问次数 {{ quota }}</span>
     </div>
 
     <section class="chat-shell soft-card" aria-label="与呆猫对话">
@@ -115,8 +108,7 @@ onBeforeUnmount(() => {
         </div>
       </header>
 
-      <div ref="chatScroll" class="chat-scroll">
-        <div class="message-list" aria-live="polite">
+      <div class="message-list" aria-live="polite">
         <div
           v-for="message in messages"
           :key="message.id"
@@ -172,13 +164,12 @@ onBeforeUnmount(() => {
           show-word-limit
           resize="vertical"
           aria-label="回答呆猫的问题"
-          placeholder="在这里回答刚才的问题"
+          placeholder="回答呆猫的问题吧"
         />
         <div class="quiz-actions">
           <el-button type="primary" :disabled="!answer.trim()" @click="submitAnswer">回答并获得次数</el-button>
         </div>
       </section>
-      </div>
 
       <section class="composer" aria-label="提问区">
         <div class="composer-label">
@@ -199,7 +190,7 @@ onBeforeUnmount(() => {
           @keyup.ctrl.enter="requestQuota"
         />
         <div class="composer-actions">
-          <span>{{ stage === 'ready' ? '已获得次数，可以发送。' : '发送问题需要 1 次提问次数。' }}</span>
+          <span :class="{ 'quota-insufficient': quota < 1 }">{{ quota < 1 ? '提问次数不足，回答呆猫的问题来获取提问次数。' : '已获得次数，可以发送。' }}</span>
           <div>
             <el-button
               v-if="stage === 'editing'"
@@ -222,10 +213,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .daimao-page { max-width: 920px; margin: 0 auto; }
-.quota-badge { flex-shrink: 0; padding: 9px 14px; border: 1px solid #dfe7e2; border-radius: 999px; color: #75867f; background: #eef3f0; font-size: 13px; font-weight: 600; transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease; }
-.quota-badge.has-quota { border-color: #bad2c7; color: #416d5e; background: #e3f0e9; }
-.chat-shell { display: flex; flex-direction: column; height: clamp(520px, calc(100dvh - 310px), 720px); overflow: hidden; }
-.chat-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.chat-shell { overflow: hidden; }
 .cat-profile { display: flex; flex-shrink: 0; align-items: center; gap: 13px; padding: 18px 22px; border-bottom: 1px solid #e8ede9; background: #fbfcfa; }
 .cat-profile > img { width: 48px; height: 48px; border-radius: 15px; object-fit: cover; background: #eef0f7; }
 .cat-profile h2 { color: #3c4a46; font-size: 16px; font-weight: 600; }
@@ -254,6 +242,7 @@ onBeforeUnmount(() => {
 .answer-label { display: block; margin-bottom: 8px; color: #61736b; font-size: 13px; font-weight: 500; }
 .quiz-actions { display: flex; align-items: center; justify-content: flex-end; gap: 16px; margin-top: 12px; }
 .quiz-actions > span, .composer-actions > span { color: #829089; font-size: 12px; line-height: 1.6; }
+.composer-actions > .quota-insufficient { color: #b65353; }
 .composer { flex-shrink: 0; padding: 20px 22px 22px; border-top: 1px solid #e6ece8; background: #fbfcfb; }
 .composer-label { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 9px; }
 .composer-label label { color: #52645c; font-size: 13px; font-weight: 600; }
@@ -267,9 +256,7 @@ onBeforeUnmount(() => {
   .daimao-page .page-head { flex-direction: row; align-items: flex-end; }
   .daimao-page .page-head h1 { font-size: 28px; }
   .daimao-page .page-description { font-size: 13px; }
-  .quota-badge { padding: 7px 10px; font-size: 12px; }
   .cat-profile { padding: 15px; }
-  .chat-shell { height: clamp(500px, calc(100dvh - 300px), 680px); }
   .message-list { padding: 20px 14px; }
   .message-content { max-width: 84%; }
   .cat-question { margin: 0 14px 16px; padding: 14px; }
@@ -285,8 +272,5 @@ onBeforeUnmount(() => {
   .daimao-page .page-head { align-items: flex-start; flex-direction: column; gap: 12px; }
   .composer-actions > div { grid-template-columns: 1fr; }
   .composer-label { align-items: flex-start; flex-direction: column; gap: 4px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .quota-badge { transition: none; }
 }
 </style>
