@@ -20,7 +20,8 @@ const searched = ref(false)
 const offline = ref(false)
 const dialogOpen = ref(false)
 const dialogId = ref(null)
-const years = Array.from({ length: 35 }, (_, index) => new Date().getFullYear() + 1 - index)
+const currentYear = new Date().getFullYear()
+const years = Array.from({ length: 35 }, (_, index) => currentYear + 1 - index)
 let timer
 let requestSequence = 0
 
@@ -42,7 +43,7 @@ async function runSearch() {
     const data = await searchSubjects({
       keyword: value,
       year: year.value || undefined,
-      quarter: year.value ? quarter.value || undefined : undefined,
+      quarter: quarter.value || undefined,
       limit: size,
       offset: (page.value - 1) * size,
     })
@@ -61,10 +62,16 @@ function scheduleSearch() {
   timer = setTimeout(runSearch, 300)
 }
 watch(keyword, scheduleSearch)
-watch([year, quarter], () => {
+
+function changeYear() {
   if (!year.value) quarter.value = null
   scheduleSearch()
-})
+}
+function changeQuarter() {
+  // Bangumi 的季度日期范围需要年份；未选年份时明确使用当前年份。
+  if (quarter.value && !year.value) year.value = currentYear
+  scheduleSearch()
+}
 
 function searchNow() {
   page.value = 1
@@ -94,10 +101,10 @@ onBeforeUnmount(() => clearTimeout(timer))
       </div>
       <div class="filter-row">
         <span class="toolbar-label">放送时间</span>
-        <el-select v-model="year" clearable placeholder="全部年份" class="filter-year">
+        <el-select v-model="year" clearable placeholder="全部年份" class="filter-year" @change="changeYear">
           <el-option v-for="item in years" :key="item" :label="`${item} 年`" :value="item" />
         </el-select>
-        <el-select v-model="quarter" clearable :disabled="!year" placeholder="全部季度" class="filter-quarter">
+        <el-select v-model="quarter" clearable placeholder="全部季度" class="filter-quarter" @change="changeQuarter">
           <el-option v-for="item in 4" :key="item" :label="`${quarterNames[item]}季`" :value="item" />
         </el-select>
         <span class="filter-tip">不选时间则搜索全部年代</span>

@@ -17,6 +17,7 @@
         <java.version>17</java.version>
         <mybatis-plus.version>3.5.7</mybatis-plus.version>
         <jjwt.version>0.12.6</jjwt.version>
+        <exec-maven-plugin.version>3.5.1</exec-maven-plugin.version>
     </properties>
     <dependencies>
         <dependency>
@@ -87,6 +88,14 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>${exec-maven-plugin.version}</version>
+                <configuration>
+                    <mainClass>com.privatebgm.setup.DatabaseSetup</mainClass>
+                </configuration>
             </plugin>
         </plugins>
     </build>

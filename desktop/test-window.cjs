@@ -12,11 +12,17 @@ async function run() {
     frontendUrl: 'http://127.0.0.1:5173',
     backendUrl: 'http://127.0.0.1:8081/api/footprints?page=1&size=1',
   })
+  const launchEnvironment = {
+    ...process.env,
+    PRIVATEBGM_URL: 'http://127.0.0.1:5173',
+    PRIVATEBGM_MANAGE_SERVICES: '0',
+  }
+  delete launchEnvironment.ELECTRON_RUN_AS_NODE
   const electronApp = await electron.launch({
     executablePath,
     args: executablePath ? [] : ['.'],
     cwd: __dirname,
-    env: { ...process.env, PRIVATEBGM_URL: 'http://127.0.0.1:5173', PRIVATEBGM_MANAGE_SERVICES: '0' },
+    env: launchEnvironment,
     timeout: 30000,
   }).catch(async (error) => {
     await stopServices()

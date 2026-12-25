@@ -19,19 +19,23 @@ async function run() {
   const executablePath = process.env.PRIVATEBGM_EXE
     ? path.resolve(process.env.PRIVATEBGM_EXE)
     : undefined
+  const portableOnly = Boolean(executablePath && process.env.PRIVATEBGM_PORTABLE === '1')
+  const launchEnvironment = {
+    ...process.env,
+    ...(portableOnly ? {} : { PRIVATEBGM_PROJECT_ROOT: path.resolve(__dirname, '..') }),
+    PRIVATEBGM_URL: frontendUrl,
+    PRIVATEBGM_BACKEND_URL: backendApi,
+    PRIVATEBGM_MANAGE_SERVICES: '1',
+    SERVER_PORT: '8181',
+  }
+  delete launchEnvironment.ELECTRON_RUN_AS_NODE
+  if (portableOnly) delete launchEnvironment.PRIVATEBGM_PROJECT_ROOT
   const electronApp = await electron.launch({
     executablePath,
     args: executablePath ? [] : ['.'],
-    cwd: __dirname,
-    env: {
-      ...process.env,
-      PRIVATEBGM_PROJECT_ROOT: path.resolve(__dirname, '..'),
-      PRIVATEBGM_URL: frontendUrl,
-      PRIVATEBGM_BACKEND_URL: backendApi,
-      PRIVATEBGM_MANAGE_SERVICES: '1',
-      SERVER_PORT: '8181',
-    },
-    timeout: 30000,
+    cwd: executablePath ? path.dirname(executablePath) : __dirname,
+    env: launchEnvironment,
+    timeout: 120000,
   })
 
   let started = false
@@ -62,10 +66,19 @@ async function run() {
     console.log(JSON.stringify({
       ok: true,
       packaged: Boolean(executablePath),
+      portableOnly,
       frontendUrl,
       backendApi,
       existingFootprints: payload.data.total,
     }, null, 2))
+  } catch (error) {
+    const window = await electronApp.firstWindow().catch(() => null)
+    if (window) {
+      const body = await window.locator('body').innerText().catch(() => '')
+      if (body.trim()) console.error(`WINDOW_STATUS:\n${body}`)
+      await window.screenshot({ path: path.join(__dirname, 'test-results', 'integrated-failure.png') }).catch(() => {})
+    }
+    throw error
   } finally {
     if (started) await electronApp.close()
     else await electronApp.close().catch(() => {})

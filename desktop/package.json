@@ -1,14 +1,14 @@
 {
   "name": "privatebgm-desktop",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "description": "PrivateBGM Windows desktop window",
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
     "test": "node test-window.cjs",
+    "test:config": "node test-config.cjs",
     "test:integrated": "node test-integrated.cjs",
-    "predist": "python scripts/create_icon.py && node scripts/write-project-root.cjs",
     "dist": "electron-builder --win portable --x64"
   },
   "build": {
@@ -17,11 +17,13 @@
     "directories": {
       "output": "dist"
     },
+    "electronDist": "node_modules/electron/dist",
     "files": [
       "main.cjs",
       "services.cjs",
       "offline.html",
-      "build/**/*"
+      "build/**/*",
+      "!build/project-root.json"
     ],
     "win": {
       "icon": "build/icon.ico"

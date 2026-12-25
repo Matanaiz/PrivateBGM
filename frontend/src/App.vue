@@ -1,12 +1,13 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { Bottom, Collection, DataAnalysis, House, Search, Top } from '@element-plus/icons-vue'
+import { Bottom, ChatDotRound, Collection, DataAnalysis, House, Search, Top } from '@element-plus/icons-vue'
 
 const navigation = [
   { to: '/', label: '主页', icon: House },
   { to: '/search', label: '搜索', icon: Search },
   { to: '/footprints', label: '我的足迹', icon: Collection },
   { to: '/stats', label: '统计', icon: DataAnalysis },
+  { to: '/daimao', label: '呆猫', icon: ChatDotRound },
 ]
 
 const showBackToTop = ref(false)

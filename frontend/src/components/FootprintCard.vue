@@ -128,7 +128,8 @@ async function remove() {
 .cover-empty { height: 100%; display: grid; place-items: center; color: #8da49b; }
 .footprint-content { min-width: 0; }
 .footprint-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
-.title-button { max-width: 100%; padding: 0; overflow: hidden; border: 0; color: #3b4c46; background: none; cursor: pointer; font-size: 17px; font-weight: 600; text-align: left; text-overflow: ellipsis; white-space: nowrap; transition: color 0.22s ease; }
+.footprint-heading > div { flex: 1; min-width: 0; }
+.title-button { display: block; width: 100%; max-width: 100%; padding: 0; overflow: hidden; border: 0; color: #3b4c46; background: none; cursor: pointer; font-size: 17px; font-weight: 600; text-align: left; text-overflow: ellipsis; white-space: nowrap; transition: color 0.22s ease; }
 .title-button:hover { color: #628b81; }
 .footprint-heading p { display: flex; align-items: center; gap: 4px; margin-top: 5px; color: #9aa49f; font-size: 11px; }
 .delete-button { flex-shrink: 0; color: #a6afaa; }

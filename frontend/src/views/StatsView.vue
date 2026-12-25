@@ -1,5 +1,5 @@
 <script setup>
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { init, use, graphic } from 'echarts/core'
 import { BarChart } from 'echarts/charts'
 import { AriaComponent, DataZoomComponent, GridComponent, TooltipComponent } from 'echarts/components'
@@ -12,6 +12,8 @@ const echarts = { init, graphic }
 
 const stats = ref(null)
 const loading = ref(true)
+const timeScale = ref('quarter')
+const scaleName = computed(() => timeScale.value === 'year' ? '年份' : '季度')
 const zoomEnabled = ref(false)
 const chartElement = ref(null)
 let chart
@@ -20,6 +22,20 @@ function quarterLabel(value) {
   const [year, quarter] = value.split('-Q')
   const startingMonth = (Number(quarter) - 1) * 3 + 1
   return `${year}年${startingMonth}月`
+}
+
+function chartItems() {
+  const quarters = stats.value?.quarters || []
+  if (timeScale.value === 'quarter') {
+    return quarters.map((item) => ({ label: quarterLabel(item.quarter), count: item.count }))
+  }
+  // 年度图直接合并接口返回的季度数量，保证两种尺度使用同一份统计数据。
+  const years = new Map()
+  quarters.forEach((item) => {
+    const year = item.quarter.split('-Q')[0]
+    years.set(year, (years.get(year) || 0) + item.count)
+  })
+  return Array.from(years, ([year, count]) => ({ label: `${year}年`, count }))
 }
 
 async function loadStats() {
@@ -37,13 +53,14 @@ function renderChart() {
   if (!chartElement.value || !stats.value) return
   chart?.dispose()
   chart = echarts.init(chartElement.value)
-  const quarters = stats.value.quarters
-  const visibleCount = window.innerWidth <= 680 ? 10 : 18
-  const zoomStart = quarters.length > visibleCount ? 100 - (visibleCount / quarters.length) * 100 : 0
-  zoomEnabled.value = quarters.length > visibleCount
+  const items = chartItems()
+  const isYearly = timeScale.value === 'year'
+  const visibleCount = window.innerWidth <= 680 ? (isYearly ? 8 : 10) : (isYearly ? 12 : 18)
+  const zoomStart = items.length > visibleCount ? 100 - (visibleCount / items.length) * 100 : 0
+  zoomEnabled.value = items.length > visibleCount
   chart.setOption({
     animationDuration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 650,
-    aria: { enabled: true, description: '全部足迹按番剧播出季度统计数量，可拖动图表或底部滑块查看其他季度' },
+    aria: { enabled: true, description: `全部足迹按番剧播出${scaleName.value}统计数量，可拖动图表或底部滑块查看其他${scaleName.value}` },
     grid: { top: 40, right: 24, bottom: 88, left: 48 },
     tooltip: {
       trigger: 'axis',
@@ -69,10 +86,10 @@ function renderChart() {
     ],
     xAxis: {
       type: 'category',
-      data: quarters.map((item) => quarterLabel(item.quarter)),
+      data: items.map((item) => item.label),
       axisLine: { lineStyle: { color: '#dfe6e1' } },
       axisTick: { show: false },
-      axisLabel: { color: '#87958e', fontSize: 11, margin: 16, interval: 0, rotate: quarters.length > 8 ? 35 : 0 },
+      axisLabel: { color: '#87958e', fontSize: 11, margin: 16, interval: 0, rotate: items.length > 8 ? 35 : 0 },
     },
     yAxis: {
       type: 'value',
@@ -83,7 +100,7 @@ function renderChart() {
     series: [{
       name: '番剧数量',
       type: 'bar',
-      data: quarters.map((item) => item.count),
+      data: items.map((item) => item.count),
       barWidth: '46%',
       itemStyle: {
         borderRadius: [10, 10, 3, 3],
@@ -113,7 +130,7 @@ onBeforeUnmount(() => {
     <div class="page-head">
       <div>
         <h1>番剧统计</h1>
-        <p class="page-description">按番剧播出季度统计足迹数量。</p>
+        <p class="page-description">按番剧播出时间统计足迹数量。</p>
       </div>
     </div>
 
@@ -124,23 +141,29 @@ onBeforeUnmount(() => {
         <p><strong>{{ stats?.total || 0 }}</strong><em>部番剧</em></p>
       </div>
       <div class="annual-note">
-        <small>按番剧播出季度汇总</small>
+        <small>按番剧播出{{ scaleName }}汇总</small>
         <small v-if="stats?.unknownCount">另有 {{ stats.unknownCount }} 部播出日期未知</small>
       </div>
     </section>
 
     <section class="chart-card soft-card">
       <div class="chart-heading">
-        <h2>播出季度与番剧数量</h2>
-        <span class="chart-unit">单位：部</span>
+        <div class="chart-title">
+          <h2>播出{{ scaleName }}与番剧数量</h2>
+          <span class="chart-unit">单位：部</span>
+        </div>
+        <el-radio-group v-model="timeScale" class="time-scale" aria-label="统计时间尺度" :disabled="loading" @change="renderChart">
+          <el-radio-button value="year">按年</el-radio-button>
+          <el-radio-button value="quarter">按季度</el-radio-button>
+        </el-radio-group>
       </div>
       <div v-show="stats && stats.quarters.length" ref="chartElement" class="stats-chart"></div>
-      <p v-if="zoomEnabled" class="zoom-hint">拖动图表或底部滑块，左右查看其他季度</p>
+      <p v-if="zoomEnabled" class="zoom-hint">拖动图表或底部滑块，左右查看其他{{ scaleName }}</p>
       <div v-if="stats && !stats.quarters.length && !loading" class="stats-empty">暂无带播出日期的足迹</div>
       <div v-if="loading" class="chart-loading"><el-skeleton animated :rows="6" /></div>
     </section>
 
-    <p class="stats-footnote"><el-icon><DataAnalysis /></el-icon>统计「看完」和「搁置」记录，按播出季度归组，不统计评分、集数或观看时长。</p>
+    <p class="stats-footnote"><el-icon><DataAnalysis /></el-icon>统计「看完」和「搁置」记录，按播出{{ scaleName }}归组，不统计评分、集数或观看时长。</p>
   </div>
 </template>
 
@@ -154,9 +177,11 @@ onBeforeUnmount(() => {
 .annual-note { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .annual-note small { color: #a1aca6; font-size: 11px; }
 .chart-card { padding: 26px 28px 20px; }
-.chart-heading { display: flex; align-items: flex-start; justify-content: space-between; }
+.chart-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; }
+.chart-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; }
 .chart-heading h2 { color: #40524b; font-size: 20px; font-weight: 600; }
 .chart-unit { color: #9ba6a0; font-size: 11px; }
+.time-scale { flex-shrink: 0; }
 .stats-chart { width: 100%; height: 420px; }
 .zoom-hint { margin: -2px 4px 6px; color: #9ba6a0; font-size: 11px; text-align: right; }
 .stats-empty { height: 320px; display: grid; place-items: center; color: #9ba6a0; font-size: 13px; }

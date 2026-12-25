@@ -18,10 +18,10 @@ function response(data) {
   return { code: 0, message: 'success', data }
 }
 
-async function mockApi(page, { offline = false, withFootprint = false, unrated = false } = {}) {
+async function mockApi(page, { offline = false, withFootprint = false, unrated = false, longTitle = false } = {}) {
   let footprint = withFootprint ? {
     id: 7,
-    subject,
+    subject: longTitle ? { ...subject, nameCn: '被放逐的作弊赋予魔术师享受随心所欲的第二人生。' } : subject,
     status: 'COLLECT',
     rating: unrated ? null : 8.5,
     fivePlus: false,
@@ -167,6 +167,38 @@ test('未评分足迹初始禁用保存修改，编辑后才启用', async ({ pa
   await expect(saveButton).toBeEnabled()
 })
 
+test('长标题不会挤压或错位删除按钮', async ({ page }) => {
+  await mockApi(page, { withFootprint: true, longTitle: true })
+  await page.goto('/footprints')
+  const card = page.locator('.footprint-card')
+  await expect(card).toBeVisible()
+
+  async function expectDeleteAligned() {
+    const cardBox = await card.boundingBox()
+    const titleBox = await card.locator('.title-button').boundingBox()
+    const deleteBox = await card.getByRole('button', { name: '删除足迹' }).boundingBox()
+    expect(deleteBox.x + deleteBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width - 8)
+    expect(deleteBox.x).toBeGreaterThan(titleBox.x)
+    expect(Math.abs(deleteBox.y - titleBox.y)).toBeLessThanOrEqual(4)
+    expect(await card.locator('.footprint-heading').evaluate(
+      (element) => element.scrollWidth <= element.clientWidth + 1,
+    )).toBe(true)
+  }
+
+  await expectDeleteAligned()
+  await page.screenshot({
+    path: 'test-results/footprint-long-title-delete.png',
+    fullPage: true,
+  })
+
+  await page.setViewportSize({ width: 375, height: 812 })
+  await expectDeleteAligned()
+  await page.screenshot({
+    path: 'test-results/footprint-long-title-delete-mobile.png',
+    fullPage: true,
+  })
+})
+
 test('足迹可按名称搜索并叠加状态筛选', async ({ page }) => {
   await mockApi(page, { withFootprint: true })
   await page.goto('/footprints')
@@ -199,6 +231,39 @@ test('足迹可按名称搜索并叠加状态筛选', async ({ page }) => {
   await page.getByRole('tab', { name: '搁置', exact: true }).click()
   await combinedRequest
   await expect(page.getByRole('heading', { name: '没有符合条件的足迹' })).toBeVisible()
+})
+
+test('足迹概览卡可切换全部、看完和搁置列表', async ({ page }) => {
+  await mockApi(page, { withFootprint: true })
+  await page.goto('/footprints')
+  await expect(page.getByText('测试动画', { exact: true })).toBeVisible()
+
+  const holdRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url())
+    return url.pathname === '/api/footprints' && url.searchParams.get('status') === 'ON_HOLD'
+  })
+  await page.getByRole('button', { name: '查看暂时搁置的足迹' }).click()
+  await holdRequest
+  await expect(page.getByRole('tab', { name: '搁置', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('button', { name: '查看暂时搁置的足迹' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('heading', { name: '没有符合条件的足迹' })).toBeVisible()
+
+  const collectRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url())
+    return url.pathname === '/api/footprints' && url.searchParams.get('status') === 'COLLECT'
+  })
+  await page.getByRole('button', { name: '查看已经看完的足迹' }).click()
+  await collectRequest
+  await expect(page.getByText('测试动画', { exact: true })).toBeVisible()
+
+  const allRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url())
+    return url.pathname === '/api/footprints' && !url.searchParams.has('status')
+  })
+  await page.getByRole('button', { name: '查看全部足迹' }).click()
+  await allRequest
+  await expect(page.getByRole('tab', { name: '全部', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await page.screenshot({ path: 'test-results/footprints-overview-interactive.png', fullPage: true })
 })
 
 test('离线季度、搜索和详情都明确提示本地资料', async ({ page }) => {
@@ -382,7 +447,7 @@ test('头像图标生效且减少动态效果时使用静态加载帧', async ({
   await expect(loadingImage).toHaveJSProperty('currentSrc', 'http://127.0.0.1:5173/media/loading-static.png')
 })
 
-test('首页和搜索的季度选项仅显示季节名称', async ({ page }) => {
+test('首页和搜索季度可用且仅显示季节名称', async ({ page }) => {
   await mockApi(page)
   await page.goto('/')
   await page.locator('.quarter-select').click()
@@ -391,8 +456,20 @@ test('首页和搜索的季度选项仅显示季节名称', async ({ page }) => 
   await page.keyboard.press('Escape')
 
   await page.getByRole('link', { name: '搜索', exact: true }).click()
-  await page.locator('.filter-year').click()
-  await page.getByRole('option', { name: '2026 年', exact: true }).click()
+  await expect(page.locator('.filter-quarter')).not.toHaveClass(/is-disabled/)
+  await page.getByRole('searchbox', { name: '搜索番剧名称' }).fill('测试')
+  await expect(page.getByText('找到 1 条相关结果')).toBeVisible()
+  const quarterRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url())
+    return url.pathname === '/api/subjects/search' && url.searchParams.get('quarter') === '1'
+      && url.searchParams.get('year') === String(new Date().getFullYear())
+  })
+  await page.locator('.filter-quarter').click()
+  await page.getByRole('option', { name: '春季', exact: true }).click()
+  await quarterRequest
+  await expect(page.locator('.filter-year')).toContainText(`${new Date().getFullYear()} 年`)
+  await page.screenshot({ path: 'test-results/search-quarter-with-default-year.png', fullPage: true })
+
   await page.locator('.filter-quarter').click()
   await expect(page.getByRole('option')).toHaveText(['春季', '夏季', '秋季', '冬季'])
   await expect(page.getByRole('option', { name: /Q[1-4]/ })).toHaveCount(0)
@@ -424,6 +501,19 @@ test('播出季度统计包含全部足迹并支持滑块和手机布局', async
   expect(beforeDrag.equals(afterDrag)).toBe(false)
   await page.screenshot({ path: 'test-results/stats-air-quarters.png', fullPage: true })
 
+  await page.locator('.time-scale .el-radio-button').filter({ hasText: '按年' }).click()
+  await expect(page.getByRole('heading', { name: '播出年份与番剧数量' })).toBeVisible()
+  await expect(page.getByRole('radio', { name: '按年', exact: true })).toBeChecked()
+  await expect(page.locator('.annual-summary strong')).toHaveText('122')
+  await expect(page.getByText('统计「看完」和「搁置」记录，按播出年份归组，不统计评分、集数或观看时长。')).toBeVisible()
+  await expect(page.getByText('拖动图表或底部滑块，左右查看其他年份')).toBeVisible()
+  await page.waitForTimeout(800)
+  const yearlyChart = await canvas.screenshot()
+  expect(afterDrag.equals(yearlyChart)).toBe(false)
+  await page.screenshot({ path: 'test-results/stats-air-years.png', fullPage: true })
+
+  await page.locator('.time-scale .el-radio-button').filter({ hasText: '按季度' }).click()
+  await expect(page.getByRole('heading', { name: '播出季度与番剧数量' })).toBeVisible()
   await page.setViewportSize({ width: 375, height: 812 })
   await page.reload()
   await expect(page.locator('.stats-chart canvas')).toBeVisible()
@@ -463,6 +553,106 @@ test('主页可在 2019 年下面输入更早年份', async ({ page }) => {
   await expect(prompt.getByText('请输入四位年份')).toBeVisible()
   await prompt.getByRole('button', { name: '取消', exact: true }).click()
   await expect(page.locator('.year-select')).toContainText('2018 年')
+})
+
+test('呆猫要求先取得额度，固定深度思考三秒并返回自己的答案', async ({ page }) => {
+  const runtimeErrors = []
+  const missingAssets = []
+  page.on('pageerror', (error) => runtimeErrors.push(error.message))
+  page.on('response', (response) => {
+    if (response.status() === 404) missingAssets.push(response.url())
+  })
+  await page.clock.install({ time: new Date('2026-12-25T08:00:00+08:00') })
+  await page.goto('/daimao')
+  await page.clock.pauseAt(new Date('2026-12-25T08:01:00+08:00'))
+
+  const questionInput = page.getByRole('textbox', { name: '向呆猫提问' })
+  const quotaButton = page.getByRole('button', { name: '获取提问次数' })
+  const sendButton = page.getByRole('button', { name: '发送问题' })
+  await expect(page.getByRole('heading', { name: '呆猫', level: 1 })).toBeVisible()
+  const chatShell = page.locator('.chat-shell')
+  const initialShellHeight = (await chatShell.boundingBox()).height
+  await expect(page.locator('.cat-profile > img')).toHaveAttribute('src', '/media/daimao-thinking.gif')
+  await expect(page.getByText('碳基ai', { exact: true })).toBeVisible()
+  await expect(quotaButton).toBeDisabled()
+  await expect(sendButton).toBeDisabled()
+
+  const question = '你最被《芙莉莲》的哪段感情打动？'
+  const answer = '与辛美尔跨越时间的感情。'
+  await questionInput.fill(question)
+  await expect(quotaButton).toBeEnabled()
+  await quotaButton.click()
+  await expect(page.getByRole('heading', { name: '呆猫问了你一个问题', level: 3 })).toBeVisible()
+  await expect(page.locator('.cat-question blockquote')).toHaveText('我最被《芙莉莲》的哪段感情打动？')
+  expect((await chatShell.boundingBox()).height).toBe(initialShellHeight)
+  await expect(questionInput).toHaveValue(question)
+  await page.screenshot({ path: 'test-results/daimao-question.png', fullPage: true })
+  await expect(questionInput).toBeDisabled()
+  const answerInput = page.getByRole('textbox', { name: '回答呆猫的问题' })
+  const answerButton = page.getByRole('button', { name: '回答并获得次数' })
+  await expect(answerButton).toBeDisabled()
+  await answerInput.fill(answer)
+  await page.clock.runFor(2300)
+  await answerButton.click()
+
+  await expect(page.locator('.quota-badge')).toHaveText('提问次数 1')
+  await expect(page.locator('.reaction-message img')).toHaveAttribute('src', '/media/daimao-reaction.gif')
+  await expect(questionInput).toBeDisabled()
+  await expect(sendButton).toBeEnabled()
+  await page.screenshot({ path: 'test-results/daimao-quota.png', fullPage: true })
+
+  await sendButton.click()
+  await expect(page.locator('.message-row.is-user .message-bubble p')).toHaveText(question)
+  await expect(page.locator('.thinking-panel img')).toHaveAttribute('src', '/media/daimao-thinking.gif')
+  await expect(page.getByRole('heading', { name: '深度思考中', level: 3 })).toBeVisible()
+  await expect(page.getByText(/本次思考时间/)).toHaveCount(0)
+  await expect(page.locator('.quota-badge')).toHaveText('提问次数 0')
+  await page.screenshot({ path: 'test-results/daimao-thinking.png', fullPage: true })
+  const answerBubble = page.locator('.message-list .message-bubble p').getByText(`${answer}喵`, { exact: true })
+  await page.clock.runFor(2999)
+  await expect(page.locator('.thinking-panel')).toBeVisible()
+  await expect(answerBubble).toHaveCount(0)
+  await page.clock.runFor(1)
+
+  await expect(answerBubble).toBeVisible()
+  await expect(page.getByText('深度思考 3.0 秒')).toBeVisible()
+  await expect(page.locator('.thinking-panel')).toHaveCount(0)
+  await expect(questionInput).toBeEnabled()
+  await expect(questionInput).toHaveValue('')
+  await expect(page.locator('.quota-badge')).toHaveText('提问次数 0')
+  expect((await chatShell.boundingBox()).height).toBe(initialShellHeight)
+  expect(runtimeErrors).toEqual([])
+  expect(missingAssets).toEqual([])
+
+  await page.setViewportSize({ width: 375, height: 812 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+  await page.screenshot({ path: 'test-results/daimao-mobile.png', fullPage: true })
+
+  const mobileShellHeight = (await chatShell.boundingBox()).height
+  await questionInput.fill(`你${'动画'.repeat(300)}？`)
+  await quotaButton.click()
+  await expect(answerInput).toBeVisible()
+  expect((await chatShell.boundingBox()).height).toBe(mobileShellHeight)
+  const scrollState = await page.locator('.chat-scroll').evaluate((scroll) => ({
+    canScroll: scroll.scrollHeight > scroll.clientHeight,
+    scrollTop: scroll.scrollTop,
+  }))
+  expect(scrollState.canScroll).toBe(true)
+  expect(scrollState.scrollTop).toBeGreaterThan(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+})
+
+test('呆猫在减少动态效果时使用呆猫静态首帧', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/daimao')
+  await page.getByRole('textbox', { name: '向呆猫提问' }).fill('呆猫今天上班吗？')
+  await page.getByRole('button', { name: '获取提问次数' }).click()
+  await page.getByRole('textbox', { name: '回答呆猫的问题' }).fill('上班。')
+  await page.getByRole('button', { name: '回答并获得次数' }).click()
+  await expect(page.locator('.cat-profile > img')).toHaveAttribute('src', '/media/daimao-thinking-static.png')
+  await expect(page.locator('.reaction-message img')).toHaveAttribute('src', '/media/daimao-reaction-static.png')
+  await page.getByRole('button', { name: '发送问题' }).click()
+  await expect(page.locator('.thinking-panel img')).toHaveAttribute('src', '/media/daimao-thinking-static.png')
 })
 
 test('桌面启动页使用模拟进度条并最终停在 99%', async ({ page }) => {

@@ -11,6 +11,8 @@ playwright-report/
 .env.*
 !.env.example
 *.local
+/privatebgm.local.json
+/setup/*.local.json
 /启动后端.ps1
 /import/
 /desktop/build/project-root.json

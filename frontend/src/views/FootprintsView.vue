@@ -31,6 +31,10 @@ function changeFilter() {
   store.page = 1
   store.fetchList()
 }
+function selectStatus(status) {
+  store.status = status
+  changeFilter()
+}
 function changeKeyword() {
   clearTimeout(searchTimer)
   searchTimer = setTimeout(changeFilter, 300)
@@ -59,19 +63,40 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
       <RouterLink to="/search" class="add-link">+ 添加新足迹</RouterLink>
     </div>
 
-    <section class="overview-grid">
-      <div class="overview-card soft-card">
+    <section class="overview-grid" aria-label="按状态查看足迹">
+      <button
+        type="button"
+        class="overview-card soft-card"
+        :class="{ 'is-active': store.status === '' }"
+        aria-label="查看全部足迹"
+        :aria-pressed="store.status === ''"
+        @click="selectStatus('')"
+      >
         <span class="overview-icon is-total"><el-icon><Collection /></el-icon></span>
-        <div><strong>{{ store.overview.total }}</strong><span>全部足迹</span></div>
-      </div>
-      <div class="overview-card soft-card">
+        <span class="overview-text"><strong>{{ store.overview.total }}</strong><span>全部足迹</span></span>
+      </button>
+      <button
+        type="button"
+        class="overview-card soft-card"
+        :class="{ 'is-active': store.status === 'COLLECT' }"
+        aria-label="查看已经看完的足迹"
+        :aria-pressed="store.status === 'COLLECT'"
+        @click="selectStatus('COLLECT')"
+      >
         <span class="overview-icon is-collect"><el-icon><Finished /></el-icon></span>
-        <div><strong>{{ store.overview.collect }}</strong><span>已经看完</span></div>
-      </div>
-      <div class="overview-card soft-card">
+        <span class="overview-text"><strong>{{ store.overview.collect }}</strong><span>已经看完</span></span>
+      </button>
+      <button
+        type="button"
+        class="overview-card soft-card"
+        :class="{ 'is-active': store.status === 'ON_HOLD' }"
+        aria-label="查看暂时搁置的足迹"
+        :aria-pressed="store.status === 'ON_HOLD'"
+        @click="selectStatus('ON_HOLD')"
+      >
         <span class="overview-icon is-hold"><el-icon><Mug /></el-icon></span>
-        <div><strong>{{ store.overview.onHold }}</strong><span>暂时搁置</span></div>
-      </div>
+        <span class="overview-text"><strong>{{ store.overview.onHold }}</strong><span>暂时搁置</span></span>
+      </button>
     </section>
 
     <section class="footprint-list-section">
@@ -129,14 +154,17 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
 .add-link { flex-shrink: 0; padding: 10px 16px; border: 1px solid #d7e3dc; border-radius: 11px; color: #61877c; background: rgba(255, 255, 255, 0.65); font-size: 13px; }
 .add-link:hover { background: #eaf1ed; }
 .overview-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-bottom: 30px; }
-.overview-card { position: relative; display: flex; align-items: center; gap: 15px; padding: 20px 22px; }
+.overview-card { position: relative; display: flex; align-items: center; gap: 15px; width: 100%; padding: 20px 22px; cursor: pointer; font: inherit; text-align: left; transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease; }
+.overview-card:hover { transform: translateY(-2px); border-color: #bfd2ca; box-shadow: 0 8px 22px rgba(66, 94, 83, 0.08); }
+.overview-card:focus-visible { outline: 3px solid rgba(113, 154, 145, 0.28); outline-offset: 3px; }
+.overview-card.is-active { border-color: #9ebdb2; box-shadow: inset 0 0 0 1px rgba(113, 154, 145, 0.12); }
 .overview-icon { width: 44px; height: 44px; display: grid; place-items: center; flex-shrink: 0; border-radius: 14px; font-size: 20px; }
 .overview-icon.is-total { color: #718e84; background: #e6eeea; }
 .overview-icon.is-collect { color: #b38c64; background: #f4ece2; }
 .overview-icon.is-hold { color: #8d8b9d; background: #efedf2; }
-.overview-card > div { display: flex; flex-direction: column; }
+.overview-text { display: flex; flex-direction: column; }
 .overview-card strong { color: #3c5149; font-size: 27px; font-weight: 600; line-height: 1.1; }
-.overview-card div span { margin-top: 5px; color: #8e9a94; font-size: 12px; }
+.overview-text > span { margin-top: 5px; color: #8e9a94; font-size: 12px; }
 .list-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 20px; margin-bottom: 20px; border-bottom: 1px solid #e3e9e5; }
 .list-toolbar :deep(.el-tabs__header) { margin: 0; }
 .list-toolbar :deep(.el-tabs__nav-wrap::after) { display: none; }
@@ -159,5 +187,9 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
   .footprint-search { grid-column: 1 / -1; width: 100%; }
   .rating-filter, .sort-select { width: 100%; min-width: 0; }
   .list-toolbar :deep(.el-tabs__item) { padding: 0 17px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .overview-card { transition: none; }
+  .overview-card:hover { transform: none; }
 }
 </style>

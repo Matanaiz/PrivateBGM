@@ -1,5 +1,6 @@
 $ErrorActionPreference = 'Stop'
-$exe = Join-Path $PSScriptRoot '..\dist\PrivateBGM-Windows-0.2.1.exe'
+$package = Get-Content (Join-Path $PSScriptRoot '..\package.json') -Raw | ConvertFrom-Json
+$exe = if ($env:PRIVATEBGM_EXE) { $env:PRIVATEBGM_EXE } else { Join-Path $PSScriptRoot "..\dist\PrivateBGM-Windows-$($package.version).exe" }
 $frontendUrl = 'http://127.0.0.1:5274'
 $backendApi = 'http://127.0.0.1:8182/api/footprints?page=1&size=1'
 $before = @(Get-Process -Name 'PrivateBGM' -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
@@ -20,6 +21,7 @@ if ((Test-Ready $frontendUrl) -or (Test-Ready $backendApi)) {
     throw 'Test port 5274 or 8182 is already in use.'
 }
 
+Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
 Remove-Item Env:PRIVATEBGM_PROJECT_ROOT -ErrorAction SilentlyContinue
 Remove-Item Env:PORTABLE_EXECUTABLE_DIR -ErrorAction SilentlyContinue
 Remove-Item Env:PORTABLE_EXECUTABLE_FILE -ErrorAction SilentlyContinue

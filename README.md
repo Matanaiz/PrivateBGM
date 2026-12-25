@@ -2,7 +2,7 @@
 
 一间安静、私人的番剧收藏室。项目包含 Vue 3 前端、Spring Boot 3 后端、MySQL 8 数据库脚本，以及 Docker Compose + Caddy 部署预留配置。
 
-当前版本已经实现：当季动画、Bangumi 搜索、条目详情、本地缓存与快照离线模式、看完/搁置足迹、0～5 星半星评分、5+ 高分标记、评分筛选、播出时间与评分排序、获取资料加载动画、短评，以及按番剧播出季度统计全部足迹数量。统计图支持拖动和底部滑块左右查看，不记录章节、观看进度或已看集数。
+当前版本已经实现：当季动画、Bangumi 搜索、条目详情、本地缓存与快照离线模式、看完/搁置足迹、0～5 星半星评分、5+ 高分标记、评分筛选、播出时间与评分排序、获取资料加载动画、短评、按番剧播出季度统计全部足迹数量，以及「呆猫」本地模拟问答。统计图支持拖动和底部滑块左右查看，不记录章节、观看进度或已看集数；呆猫页面不调用真实 AI 或后端接口。
 
 **最新业务需求以 [bangumi-personal-site-prompt.md](bangumi-personal-site-prompt.md) 为准。**
 
@@ -23,7 +23,7 @@ privatebgm/
 │   ├── src/router/               # 页面路由，按页面懒加载
 │   ├── src/stores/               # Pinia 足迹状态
 │   ├── src/utils/                # 展示格式化
-│   ├── src/views/                # 主页、搜索、足迹、统计
+│   ├── src/views/                # 主页、搜索、足迹、统计、呆猫
 │   ├── e2e/                      # 真实浏览器核心流程测试
 │   └── playwright.config.js      # 自动启动并关闭测试开发服务器
 ├── backend/                      # Spring Boot 后端
@@ -39,13 +39,24 @@ privatebgm/
 │   │   └── user/                 # 用户实体与 Mapper
 │   ├── src/main/resources/db/    # MySQL 建库建表 SQL
 │   └── src/test/                 # H2 配置与接口集成测试
-├── docs/                         # 结构、API、部署说明
+├── desktop/                      # Electron 窗口、便携配置与 exe 打包
+├── setup/                        # Windows 首次初始化向导
+├── docs/                         # 结构、API、安装与部署说明
+├── 初始化-PrivateBGM.cmd          # 双击执行首次配置、建库、依赖安装和打包
 ├── docker-compose.yml            # 部署预留，当前未部署
 ├── Caddyfile                     # 静态站点与 API 反向代理
 └── .env.example                  # 环境变量模板，不含真实密码
 ```
 
 ## 本机运行
+
+### 推荐：Windows 首次初始化向导
+
+适用于克隆项目后的首次安装。先准备 JDK 17+、带 npm 的 Node.js 22.12+（也支持 20.19+）和运行中的 MySQL 8，然后双击根目录的 `初始化-PrivateBGM.cmd`。按提示填写自己的 MySQL 地址、账号和密码，向导会自动创建数据库与数据表、生成仅保存在本机的 `privatebgm.local.json`、安装依赖并打包 exe。以后直接双击 `desktop/dist/PrivateBGM-Windows-0.3.0.exe`，不需要重复配置。
+
+新 exe 从自身所在的 `desktop/dist` 自动识别任意项目目录，不嵌入开发机路径，不需要 Python 或 MySQL 命令行客户端。完整步骤、数据边界和故障处理见 [Windows 首次安装与打包向导](docs/WINDOWS_SETUP.md)。
+
+以下手动步骤保留给不使用向导的开发场景。
 
 ### 1. 准备数据库
 
@@ -112,9 +123,9 @@ npm run dev
 
 ### 5. Windows 桌面整合版
 
-保持 MySQL 正常运行，直接双击 `desktop/dist/PrivateBGM-Windows-0.2.1.exe`。程序先显示角色 GIF 启动画面，自动检查并隐藏启动尚未运行的前后端，随后加载 `http://127.0.0.1:5173`。已经运行的服务会直接复用；关闭窗口时只清理本次由 App 启动的服务。0.2.0 起，网站获取信息动画和桌面启动画面统一使用用户提供的 GIF，浏览器、页头、窗口及 exe 统一使用用户提供的角色头像；减少动态效果时使用静态首帧。0.2.1 起，获取资料和桌面启动页增加模拟进度条，不关联真实速度，实际完成前封顶 99%，完成后随加载页消失。
+首次使用推荐直接运行根目录的 `初始化-PrivateBGM.cmd`，然后双击 `desktop/dist/PrivateBGM-Windows-0.3.0.exe`。程序先显示角色 GIF 启动画面，自动检查并隐藏启动尚未运行的前后端，随后加载 `http://127.0.0.1:5173`。已经运行的服务会直接复用；关闭窗口时只清理本次由 App 启动的服务。网站获取信息动画和桌面启动画面统一使用用户提供的 GIF，浏览器、页头、窗口及 exe 统一使用用户提供的角色头像；减少动态效果时使用静态首帧。获取资料和桌面启动页增加模拟进度条，不关联真实速度，实际完成前封顶 99%，完成后随加载页消失。
 
-桌面版沿用当前项目和本机 MySQL 数据，不自动安装或启动 MySQL。0.1.1 起同时读取便携版原始位置和打包时嵌入的项目路径，exe 可以复制到桌面等位置；原项目目录仍需保留，本机仍需 Java、Node.js 和原有 `启动后端.ps1` 配置。项目目录移动后需要重新打包或设置 `PRIVATEBGM_PROJECT_ROOT`。
+0.3.0 起，初始化向导自动完成 MySQL 建库建表、本机配置、依赖安装和重新打包。exe 不再嵌入开发机项目路径，也不再要求旧的 `启动后端.ps1`；日常启动使用 `privatebgm.local.json` 保存的 Java/Node 路径，并直接调用 Vite，数据库密码不会注入前端进程。exe 保留在 `desktop/dist` 时，移动整个项目目录也不需要重新打包。数据仍保存在当前电脑的 MySQL，项目源码和运行环境仍需保留。
 
 桌面开发、验证与重新打包：
 
@@ -122,12 +133,13 @@ npm run dev
 cd desktop
 npm install
 npm start
+npm run test:config
 npm test
 npm run test:integrated
 npm run dist
 ```
 
-`npm test` 使用模拟 API 验证窗口与页面，不写真实数据库；`npm run test:integrated` 使用隔离端口 5273、8181 实际启动前后端，只读验证现有足迹并检查服务清理。打包输出位于 `desktop/dist/`；便携版尚未进行代码签名，Windows 可能显示安全提示。
+打包直接使用 `node_modules/electron/dist`，不要求 Python。若 Electron 运行时不存在，先执行 `node node_modules/electron/install.js`。`npm run test:config` 验证任意目录识别、本地配置隔离和打包排除规则；`npm test` 使用模拟 API 验证窗口与页面，不写真实数据库；`npm run test:integrated` 使用隔离端口 5273、8181 实际启动前后端，只读验证现有足迹并检查服务清理。设置 `PRIVATEBGM_EXE` 可验证指定 exe，配合 `PRIVATEBGM_PORTABLE=1` 可不提供项目路径以测试自动识别。打包输出位于 `desktop/dist/`；便携版尚未进行代码签名，Windows 可能显示安全提示。
 
 ## 评分、状态与数据保存
 
@@ -138,7 +150,10 @@ npm run dist
 - 降低评分或清除评分会自动取消 5+。
 - 状态只有 `ON_HOLD`（搁置）和 `COLLECT`（看完），完全由用户手动选择。
 - 改为看完时记录完成日期；从看完改为搁置会清空完成日期，但保留评分和短评。
-- 统计图按番剧 `air_date` 的自然季度汇总全部足迹，看完和搁置都计入，与添加日期、完成日期和评分无关；日期未知或无效的数量单独显示，不统计总集数或观看时长。图表默认定位到最新季度，可拖动图表或底部滑块左右查看。
+- 统计图按番剧 `air_date` 汇总全部足迹，看完和搁置都计入，与添加日期、完成日期和评分无关；可按自然季度或年份查看，年度数量由同年的季度数量合并，日期未知或无效的数量单独显示，不统计总集数或观看时长。图表默认定位到最新时间，可拖动图表或底部滑块左右查看。
+- 我的足迹顶部「全部足迹」「已经看完」「暂时搁置」卡片可直接点击，分别切换到对应状态列表，并保留其他搜索、评分和排序条件。
+- 搜索页的季度筛选始终可操作；未选择年份时先选季度会自动使用当前年份，清空年份会同时清空季度。
+- 呆猫要求先回答呆猫复述的原问题来获取 1 次提问次数；发送后呆猫固定“深度思考”3 秒，再返回该答案并在末尾添加一个「喵」。整个过程只在前端内存中运行，不调用真实 AI、后端或 Bangumi。
 - 条目资料和足迹分别持久化在本机 MySQL 的 `subject`、`user_subject` 表中；关闭浏览器或重启后端不会丢失，但 MySQL 服务必须正常运行。
 - 新数据库结构不再包含进度列。既有数据库中的遗留列不会自动物理删除，以免未经确认破坏数据；应用不会再读取或写入它。
 
@@ -161,6 +176,7 @@ npm run test:e2e
 
 ## 更多文档
 
+- [Windows 首次安装与打包向导](docs/WINDOWS_SETUP.md)
 - [项目结构与关键实现](docs/PROJECT_STRUCTURE.md)
 - [后端 API 说明](docs/API.md)
 - [Docker Compose 与 Caddy](docs/DEPLOYMENT.md)
