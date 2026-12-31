@@ -5,6 +5,7 @@ import { BarChart } from 'echarts/charts'
 import { AriaComponent, DataZoomComponent, GridComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import { Collection, DataAnalysis } from '@element-plus/icons-vue'
+import GenreStats from '../components/GenreStats.vue'
 import { getAirDateStats } from '../api/stats'
 
 use([BarChart, AriaComponent, DataZoomComponent, GridComponent, TooltipComponent, CanvasRenderer])
@@ -17,11 +18,27 @@ const scaleName = computed(() => timeScale.value === 'year' ? '年份' : '季度
 const zoomEnabled = ref(false)
 const chartElement = ref(null)
 let chart
+let poll
+let disposed = false
+const detail = ref(null)
+function showList(title, rows) {
+  detail.value = { title, rows }
+}
+function checkCache() {
+  if (!stats.value?.pending || disposed) return
+  poll = setTimeout(async () => {
+    try {
+      const data = await getAirDateStats()
+      if (disposed) return
+      stats.value = data
+      checkCache()
+    } catch { /* 保留上次统计 */ }
+  }, 3000)
+}
 
 function quarterLabel(value) {
   const [year, quarter] = value.split('-Q')
-  const startingMonth = (Number(quarter) - 1) * 3 + 1
-  return `${year}年${startingMonth}月`
+  return `${year}年第${quarter}季度`
 }
 
 function chartItems() {
@@ -42,6 +59,7 @@ async function loadStats() {
   loading.value = true
   try {
     stats.value = await getAirDateStats()
+    checkCache()
     await nextTick()
     renderChart()
   } finally {
@@ -54,6 +72,11 @@ function renderChart() {
   chart?.dispose()
   chart = echarts.init(chartElement.value)
   const items = chartItems()
+  chart.on('click', 'series.bar', ({ name }) => {
+    const rows = (stats.value.entries || []).filter(({ quarter }) =>
+      quarter && (timeScale.value === 'year' ? quarter.slice(0, 4) + '年' : quarterLabel(quarter)) === name)
+    showList(name + ' · 番剧数量', rows)
+  })
   const isYearly = timeScale.value === 'year'
   const visibleCount = window.innerWidth <= 680 ? (isYearly ? 8 : 10) : (isYearly ? 12 : 18)
   const zoomStart = items.length > visibleCount ? 100 - (visibleCount / items.length) * 100 : 0
@@ -101,6 +124,7 @@ function renderChart() {
       name: '番剧数量',
       type: 'bar',
       data: items.map((item) => item.count),
+      barMaxWidth: 76,
       barWidth: '46%',
       itemStyle: {
         borderRadius: [10, 10, 3, 3],
@@ -120,6 +144,8 @@ onMounted(() => {
   window.addEventListener('resize', resizeChart)
 })
 onBeforeUnmount(() => {
+  disposed = true
+  clearTimeout(poll)
   window.removeEventListener('resize', resizeChart)
   chart?.dispose()
 })
@@ -149,8 +175,8 @@ onBeforeUnmount(() => {
     <section class="chart-card soft-card">
       <div class="chart-heading">
         <div class="chart-title">
-          <h2>播出{{ scaleName }}与番剧数量</h2>
-          <span class="chart-unit">单位：部</span>
+          <h2>番剧数量</h2>
+          <span class="chart-unit">单位：部 · 点击柱形查看番剧</span>
         </div>
         <el-radio-group v-model="timeScale" class="time-scale" aria-label="统计时间尺度" :disabled="loading" @change="renderChart">
           <el-radio-button value="year">按年</el-radio-button>
@@ -163,11 +189,27 @@ onBeforeUnmount(() => {
       <div v-if="loading" class="chart-loading"><el-skeleton animated :rows="6" /></div>
     </section>
 
+    <GenreStats v-if="stats" :entries="stats.entries || []" :genres="stats.genres || []" :pending="stats.pending" @show="showList" />
+    <el-dialog v-if="detail" :model-value="true" :title="detail.title + '（' + detail.rows.length + ' 部）'"
+      width="min(460px, 92vw)" append-to-body align-center @close="detail = null">
+      <ul class="detail-list">
+        <li v-for="entry in detail.rows" :key="entry.id">
+          <img v-if="entry.cover" :src="entry.cover" alt="" referrerpolicy="no-referrer" loading="lazy">
+          <strong>{{ entry.title }}</strong>
+          <small>{{ entry.status === 'COLLECT' ? '看完' : '搁置' }}</small>
+        </li>
+      </ul>
+    </el-dialog>
     <p class="stats-footnote"><el-icon><DataAnalysis /></el-icon>统计「看完」和「搁置」记录，按播出{{ scaleName }}归组，不统计评分、集数或观看时长。</p>
   </div>
 </template>
 
 <style scoped>
+.detail-list { list-style:none; padding:0; max-height:55vh; overflow:auto; margin:0 }
+.detail-list li { display:flex; gap:12px; align-items:center; padding:10px; border-top:1px solid var(--line) }
+.detail-list strong { flex:1; overflow-wrap:anywhere }
+.detail-list img { width:40px; height:56px; object-fit:cover; border-radius:6px }
+.detail-list small { color:var(--accent-deep) }
 .annual-summary { display: flex; align-items: center; gap: 20px; margin-bottom: 22px; padding: 26px 30px; background: linear-gradient(115deg, rgba(234, 242, 237, 0.95), rgba(255, 255, 255, 0.95)); }
 .annual-icon { width: 58px; height: 58px; display: grid; place-items: center; flex-shrink: 0; border-radius: 18px; color: #fff; background: #7c9f93; font-size: 26px; box-shadow: 0 8px 18px rgba(82, 123, 113, 0.15); }
 .annual-summary div > span { color: #809088; font-size: 13px; }

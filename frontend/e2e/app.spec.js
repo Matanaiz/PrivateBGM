@@ -14,6 +14,8 @@ const subject = {
   status: null,
 }
 
+const genres = ['恋爱','校园','战斗','奇幻','治愈','科幻','冒险','悬疑','日常','搞笑','热血','推理','音乐','运动','机战','异世界']
+
 function response(data) {
   return { code: 0, message: 'success', data }
 }
@@ -40,7 +42,9 @@ async function mockApi(page, { offline = false, withFootprint = false, unrated =
     const method = request.method()
     let data = null
 
-    if (path === '/api/subjects/season') {
+    if (path === '/api/subjects/genres') {
+      data = genres
+    } else if (path === '/api/subjects/season') {
       data = { year: 2026, quarter: 4, offline, records: [{ ...subject, status: footprint?.status || null, footprintId: footprint?.id || null }] }
     } else if (path === '/api/subjects/search') {
       data = { records: [subject], total: 1, page: 1, size: 18, offline }
@@ -151,7 +155,7 @@ test('访客可以浏览、搜索、加入和编辑足迹并查看图表', async
   await expect(saveButton).toBeDisabled()
 
   await page.getByRole('link', { name: '统计', exact: true }).click()
-  await expect(page.getByText('播出季度与番剧数量')).toBeVisible()
+  await expect(page.getByText('番剧数量')).toBeVisible()
   await expect(page.locator('canvas')).toBeVisible()
   await page.screenshot({ path: 'test-results/stats-desktop.png', fullPage: true })
   expect(runtimeErrors).toEqual([])
@@ -478,7 +482,7 @@ test('首页和搜索季度可用且仅显示季节名称', async ({ page }) => 
 test('播出季度统计包含全部足迹并支持滑块和手机布局', async ({ page }) => {
   await mockApi(page)
   await page.goto('/stats')
-  await expect(page.getByRole('heading', { name: '播出季度与番剧数量' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '番剧数量' })).toBeVisible()
   await expect(page.getByText('足迹中一共', { exact: true })).toBeVisible()
   await expect(page.locator('.annual-summary strong')).toHaveText('122')
   await expect(page.getByText('另有 2 部播出日期未知')).toBeVisible()
@@ -502,7 +506,7 @@ test('播出季度统计包含全部足迹并支持滑块和手机布局', async
   await page.screenshot({ path: 'test-results/stats-air-quarters.png', fullPage: true })
 
   await page.locator('.time-scale .el-radio-button').filter({ hasText: '按年' }).click()
-  await expect(page.getByRole('heading', { name: '播出年份与番剧数量' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '番剧数量' })).toBeVisible()
   await expect(page.getByRole('radio', { name: '按年', exact: true })).toBeChecked()
   await expect(page.locator('.annual-summary strong')).toHaveText('122')
   await expect(page.getByText('统计「看完」和「搁置」记录，按播出年份归组，不统计评分、集数或观看时长。')).toBeVisible()
@@ -513,7 +517,7 @@ test('播出季度统计包含全部足迹并支持滑块和手机布局', async
   await page.screenshot({ path: 'test-results/stats-air-years.png', fullPage: true })
 
   await page.locator('.time-scale .el-radio-button').filter({ hasText: '按季度' }).click()
-  await expect(page.getByRole('heading', { name: '播出季度与番剧数量' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '番剧数量' })).toBeVisible()
   await page.setViewportSize({ width: 375, height: 812 })
   await page.reload()
   await expect(page.locator('.stats-chart canvas')).toBeVisible()
@@ -677,4 +681,79 @@ test('桌面启动页使用模拟进度条并最终停在 99%', async ({ page })
     fill.getBoundingClientRect().width / fill.parentElement.getBoundingClientRect().width
   ))).toBeGreaterThan(0.98)
   await page.screenshot({ path: 'test-results/startup-loading.png', fullPage: true, animations: 'disabled' })
+})
+
+test('搜索发现、分类和本地历史', async ({ page }) => {
+  await mockApi(page)
+  await page.route('**/subjects/discover*', route => {
+    const params = new URL(route.request().url()).searchParams
+    const name = params.get('daily') === 'true' ? '今天' : params.get('tag') || '热门'
+    const rows = Array.from({length:10}, (_,i) => ({...subject, bgmSubjectId:1001+i, nameCn:name+i}))
+    return route.fulfill({json:response(rows)})
+  })
+  await page.goto('/search')
+  const input = page.getByRole('searchbox')
+  await expect(input).toHaveAttribute('placeholder', '输入番剧名称后自动搜索，可按年份和季度筛选。')
+  await expect(page.getByRole('region',{name:'热门搜索 TOP 10'}).locator('.row')).toHaveCount(10)
+  await expect(page.getByText('今天0')).toBeVisible()
+  await expect(page.getByText('搜索历史')).toHaveCount(0)
+  const boards = page.locator('.discovery > section')
+  await expect(boards).toHaveCount(3)
+  const [hot, daily, category] = await boards.evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().toJSON()))
+  expect(hot.y).toBe(daily.y)
+  expect(category.y).toBeGreaterThan(hot.y)
+  expect(category.x).toBe(hot.x)
+  expect(category.right).toBeCloseTo(daily.right, 0)
+  await expect(page.locator('.tags button')).toHaveText(genres)
+  await page.getByRole('button',{name:'战斗',exact:true}).click()
+  await expect(page.getByText('战斗0')).toBeVisible()
+  await input.fill('测试')
+  await expect(page.locator('.subject-card')).toBeVisible()
+  await page.reload()
+  await input.click()
+  await page.locator('.suggestions').getByText('测试').click()
+  await expect(page.locator('.subject-card')).toBeVisible()
+  await input.clear()
+  await expect(page.locator('.discovery')).toBeVisible()
+  await input.click()
+  await page.locator('.suggestions').getByText('清空记录').click()
+  await expect(page.locator('.suggestions')).toContainText('暂无搜索记录')
+})
+
+test('柱形弹窗保持地址，类型支持季度和年份', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.route('**/stats/summary', route => route.fulfill({json:response({
+    genres, total:2, unknownCount:0, quarters:[{quarter:'2024-Q1',count:1},{quarter:'2024-Q3',count:1}],
+    entries:[
+      {id:1,title:'春季作品',quarter:'2024-Q1',genres:['冒险','校园'],status:'ON_HOLD'},
+      {id:2,title:'秋季作品',quarter:'2024-Q3',genres:['冒险'],status:'COLLECT'},
+    ],
+  })}))
+  await page.goto('/stats')
+  const original = page.url()
+  const canvas = page.locator('.stats-chart canvas')
+  await expect(canvas).toBeVisible()
+  const bounds = await canvas.boundingBox()
+  const clickBar = fraction => canvas.click({position:{x:48+(bounds.width-72)*fraction,y:180}})
+  const dialog = page.getByRole('dialog')
+  await clickBar(0.25)
+  await expect(dialog).toContainText('春季作品')
+  await expect(dialog).not.toContainText('秋季作品')
+  await expect(page).toHaveURL(original)
+  await page.keyboard.press('Escape')
+  await page.locator('.time-scale').getByText('按年').click()
+  await clickBar(0.5)
+  await expect(dialog.locator('li')).toHaveCount(2)
+  await expect(page).toHaveURL(original)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.legend button')).toHaveCount(16)
+  await expect(page.locator('.legend button:enabled')).toHaveCount(1)
+  await expect(page.locator('.legend')).toContainText('冒险1 部')
+  await page.locator('.genres select').selectOption('2024-Q1')
+  await expect(page.locator('.legend')).toContainText('校园')
+  await page.locator('.genres').getByText('按年').click()
+  await expect(page.locator('.legend')).toContainText('冒险2 部')
+  await page.locator('.legend').getByText('冒险').click()
+  await expect(dialog.locator('li')).toHaveCount(2)
+  await expect(page).toHaveURL(original)
 })

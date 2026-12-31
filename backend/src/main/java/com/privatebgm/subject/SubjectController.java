@@ -1,6 +1,7 @@
 package com.privatebgm.subject;
 
 import com.privatebgm.common.ApiResponse;
+import com.privatebgm.bangumi.Genres;
 import com.privatebgm.common.PageResult;
 import com.privatebgm.subject.dto.SeasonResponse;
 import com.privatebgm.subject.dto.SubjectDetailResponse;
@@ -26,6 +27,18 @@ public class SubjectController {
 
     public SubjectController(SubjectService subjectService) {
         this.subjectService = subjectService;
+    }
+
+    @GetMapping("/genres")
+    public ApiResponse<java.util.List<String>> genres() {
+        return ApiResponse.ok(Genres.ALL);
+    }
+
+    @GetMapping("/discover")
+    public ApiResponse<java.util.List<SubjectSummaryResponse>> discover(
+            @RequestParam(defaultValue = "") @Size(max = 20) String tag,
+            @RequestParam(defaultValue = "false") boolean daily) {
+        return ApiResponse.ok(subjectService.discover(tag.trim(), daily));
     }
 
     @GetMapping("/season")

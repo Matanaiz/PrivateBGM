@@ -24,6 +24,7 @@ app:
   jwt:
     secret: test-only-secret-test-only-secret-32bytes
     expiration-days: 7
+  genre-cache: target/test-data/subject-tags.json
   bangumi:
     base-url: https://api.bgm.tv
     user-agent: PrivateBGM/0.1-test

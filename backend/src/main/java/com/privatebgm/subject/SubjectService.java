@@ -56,6 +56,15 @@ public class SubjectService {
         this.mode = BangumiMode.valueOf(mode.trim().toUpperCase(Locale.ROOT));
     }
 
+    public List<SubjectSummaryResponse> discover(String tag, boolean daily) {
+        if (mode == BangumiMode.OFFLINE) return List.of();
+        int today = java.time.LocalDate.now().getDayOfWeek().getValue();
+        var subjects = daily ? bangumiClient.calendar().stream()
+                .filter(day -> day.weekday().id() == today)
+                .flatMap(day -> day.items().stream()).toList() : bangumiClient.popular(tag);
+        return subjects.stream().map(SubjectSummaryResponse::fromRemote).toList();
+    }
+
     public SeasonResponse getSeason(int year, int quarter) {
         if (mode == BangumiMode.OFFLINE) {
             return offlineSeason(year, quarter);

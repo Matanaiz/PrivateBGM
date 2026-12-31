@@ -16,6 +16,7 @@ public class CacheConfig {
     public CacheManager cacheManager() {
         SimpleCacheManager manager = new SimpleCacheManager();
         manager.setCaches(List.of(
+                cache("discovery", 32, Duration.ofMinutes(30)),
                 cache("bangumiSearch", 500, Duration.ofMinutes(10)),
                 cache("bangumiSeasonMonth", 100, Duration.ofMinutes(30))
         ));

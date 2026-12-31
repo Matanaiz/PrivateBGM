@@ -13,6 +13,7 @@ import com.privatebgm.footprint.entity.UserSubjectEntity;
 import com.privatebgm.footprint.mapper.UserSubjectMapper;
 import com.privatebgm.security.CurrentUserService;
 import com.privatebgm.subject.SubjectService;
+import com.privatebgm.stats.GenreCache;
 import com.privatebgm.subject.dto.SubjectSummaryResponse;
 import com.privatebgm.subject.entity.SubjectEntity;
 import com.privatebgm.subject.mapper.SubjectMapper;
@@ -33,10 +34,12 @@ public class FootprintService {
     private final UserSubjectMapper userSubjectMapper;
     private final SubjectMapper subjectMapper;
     private final SubjectService subjectService;
+    private final GenreCache genreCache;
     private final CurrentUserService currentUserService;
 
     public FootprintService(UserSubjectMapper userSubjectMapper, SubjectMapper subjectMapper,
-                            SubjectService subjectService, CurrentUserService currentUserService) {
+                            SubjectService subjectService, CurrentUserService currentUserService, GenreCache genreCache) {
+        this.genreCache = genreCache;
         this.userSubjectMapper = userSubjectMapper;
         this.subjectMapper = subjectMapper;
         this.subjectService = subjectService;
@@ -103,6 +106,7 @@ public class FootprintService {
         item.setIsPublic(true);
         applyStatusRules(item);
         userSubjectMapper.insert(item);
+        genreCache.lookup(subject.getBgmSubjectId());
         return toResponse(userSubjectMapper.selectById(item.getId()));
     }
 
