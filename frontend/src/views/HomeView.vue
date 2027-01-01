@@ -100,6 +100,7 @@ onMounted(loadSeason)
           <el-select v-model="quarter" class="quarter-select" aria-label="选择季度" @change="loadSeason">
             <el-option v-for="item in 4" :key="item" :label="`${quarterNames[item]}季`" :value="item" />
           </el-select>
+          <el-button :icon="Refresh" :loading="loading" aria-label="刷新当前季度" @click="loadSeason">刷新</el-button>
         </div>
       </div>
 

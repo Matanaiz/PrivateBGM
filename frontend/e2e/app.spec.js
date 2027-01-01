@@ -457,6 +457,11 @@ test('头像图标生效且减少动态效果时使用静态加载帧', async ({
 test('首页和搜索季度可用且仅显示季节名称', async ({ page }) => {
   await mockApi(page)
   await page.goto('/')
+  await expect(page.getByText('测试动画', { exact: true })).toBeVisible()
+  const refreshRequest = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/subjects/season')
+  await page.getByRole('button', { name: '刷新当前季度', exact: true }).click()
+  await refreshRequest
+  await expect(page.getByText('测试动画', { exact: true })).toBeVisible()
   await page.locator('.quarter-select').click()
   await expect(page.getByRole('option')).toHaveText(['春季', '夏季', '秋季', '冬季'])
   await expect(page.getByRole('option', { name: /Q[1-4]/ })).toHaveCount(0)
