@@ -454,6 +454,29 @@ test('头像图标生效且减少动态效果时使用静态加载帧', async ({
   await expect(loadingImage).toHaveJSProperty('currentSrc', 'http://127.0.0.1:5173/media/loading-static.png')
 })
 
+test('主页保存到足迹后保留当前列表，不重新请求季度', async ({ page }) => {
+  let seasonRequests = 0
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/subjects/season') seasonRequests += 1
+  })
+  await mockApi(page)
+  await page.goto('/')
+  await expect(page.getByText('测试动画', { exact: true })).toBeVisible()
+  expect(seasonRequests).toBe(1)
+
+  await page.getByRole('button', { name: '查看 测试动画 详情' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: '保存到足迹' }).click()
+  await expect(dialog.getByText('已在足迹中 · 搁置')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+
+  expect(seasonRequests).toBe(1)
+  await expect(page.getByText('测试动画', { exact: true })).toBeVisible()
+  await expect(page.locator('.fetching')).toHaveCount(0)
+  await page.screenshot({ path: 'test-results/home-save-no-reload.png', fullPage: true })
+})
+
 test('首页和搜索季度可用且仅显示季节名称', async ({ page }) => {
   await mockApi(page)
   await page.goto('/')

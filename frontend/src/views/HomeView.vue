@@ -133,7 +133,7 @@ onMounted(loadSeason)
       </div>
     </section>
 
-    <SubjectDialog v-model="dialogOpen" :bgm-id="dialogId" @changed="loadSeason" />
+    <SubjectDialog v-model="dialogOpen" :bgm-id="dialogId" />
   </div>
 </template>
 
