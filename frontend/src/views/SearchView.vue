@@ -1,5 +1,6 @@
 <script setup>
 import { onBeforeUnmount, ref, watch } from 'vue'
+import DiscoveryList from '../components/DiscoveryList.vue'
 import { Search } from '@element-plus/icons-vue'
 import { searchSubjects } from '../api/subjects'
 import SubjectCard from '../components/SubjectCard.vue'
@@ -22,11 +23,31 @@ const dialogOpen = ref(false)
 const dialogId = ref(null)
 const currentYear = new Date().getFullYear()
 const years = Array.from({ length: 35 }, (_, index) => currentYear + 1 - index)
+const historyKey = 'privatebgm.search.history'
+const historyOpen = ref(false)
+const history = ref([])
+try {
+  const saved = JSON.parse(localStorage.getItem(historyKey) || '[]')
+  if (Array.isArray(saved)) history.value = saved.filter(x => typeof x === 'string').slice(0, 12)
+} catch { /* 存储不可用时仍可在当前页面搜索 */ }
+
+function saveHistory(items) {
+  history.value = items.slice(0, 12)
+  try { localStorage.setItem(historyKey, JSON.stringify(history.value)) } catch { /* 仅保留内存记录 */ }
+}
+
+function choose(word) {
+  historyOpen.value = false
+  if (keyword.value === word) searchNow()
+  else keyword.value = word
+}
+
 let timer
 let requestSequence = 0
 
 async function runSearch() {
   clearTimeout(timer)
+  historyOpen.value = false
   const value = keyword.value.trim()
   if (!value) {
     records.value = []
@@ -48,6 +69,7 @@ async function runSearch() {
       offset: (page.value - 1) * size,
     })
     if (sequence !== requestSequence) return
+    saveHistory([value, ...history.value.filter(x => x !== value)])
     records.value = data.records
     total.value = data.total
     offline.value = data.offline
@@ -57,6 +79,9 @@ async function runSearch() {
 }
 
 function scheduleSearch() {
+  ++requestSequence
+  loading.value = false
+  historyOpen.value = false
   page.value = 1
   clearTimeout(timer)
   timer = setTimeout(runSearch, 300)
@@ -94,9 +119,20 @@ onBeforeUnmount(() => clearTimeout(timer))
     </div>
 
     <section class="search-panel soft-card">
-      <div class="search-box">
+      <div class="search-box" @focusout="!$event.currentTarget.contains($event.relatedTarget) && (historyOpen = false)">
+        <div v-if="historyOpen" class="suggestions soft-card" @mousedown.prevent>
+          <header><strong>搜索历史</strong><button v-if="history.length" @click="saveHistory([])">清空记录</button></header>
+          <div class="words">
+            <span v-for="word in history" :key="word">
+              <button @click="choose(word)">{{ word }}</button>
+              <button :aria-label="'删除记录 ' + word" @click="saveHistory(history.filter(x => x !== word))">×</button>
+            </span>
+            <span v-if="!history.length">暂无搜索记录</span>
+          </div>
+        </div>
         <el-icon :size="21"><Search /></el-icon>
-        <input v-model="keyword" type="search" maxlength="100" placeholder="番剧名称……" aria-label="搜索番剧名称" @keyup.enter="searchNow" />
+        <input v-model="keyword" type="search" maxlength="100" placeholder="输入番剧名称后自动搜索，可按年份和季度筛选。" autocomplete="off"
+          @focus="historyOpen = true" @click="historyOpen = true" @keydown.esc="historyOpen = false" aria-label="搜索番剧名称" @keyup.enter="searchNow" />
         <el-button type="primary" :loading="loading" @click="searchNow">搜索</el-button>
       </div>
       <div class="filter-row">
@@ -115,9 +151,10 @@ onBeforeUnmount(() => clearTimeout(timer))
       <OfflineNotice :offline="offline" />
       <FetchingAnimation v-if="loading" />
 
-      <div v-else-if="!searched" class="empty-state search-welcome">
-        <h3>输入番剧名称搜索</h3>
-        <p>输入后自动搜索，可按年份和季度筛选。</p>
+      <div v-else-if="!searched" class="discovery">
+        <DiscoveryList title="热门搜索 TOP 10" hint="热门番剧 · 按收藏人数" @open="openSubject" />
+        <DiscoveryList title="猜你想看" daily :hint="'今日放送 · 周' + '日一二三四五六'[new Date().getDay()]" @open="openSubject" />
+        <DiscoveryList class="category-board" title="分类热门" categories @open="openSubject" />
       </div>
 
       <template v-else-if="records.length">
@@ -153,7 +190,18 @@ onBeforeUnmount(() => clearTimeout(timer))
 .filter-quarter { width: 128px; }
 .filter-tip { margin-left: auto; color: #a1aba6; font-size: 11px; }
 .search-results { margin-top: 30px; }
-.search-welcome { min-height: 370px; }
+.discovery { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px }
+.category-board { grid-column:1 / -1 }
+.search-box { position:relative }
+.suggestions { position:absolute; z-index:15; top:100%; left:0; width:min(560px,100%); padding:18px; background:white; box-shadow:0 12px 32px #314d4220 }
+header { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; color:var(--ink) }
+header button,.words button { background:none; border:none; color:var(--accent-deep); cursor:pointer; font-size:13px }
+.words { display:flex; gap:10px; flex-wrap:wrap }
+.words span { display:flex; max-width:100%; padding:7px 10px; border-radius:14px; background:var(--accent-soft); font-size:13px }
+.words button:last-child { flex-shrink:0 }
+.words button { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.words button:hover,header button:hover { color:#273932; text-decoration:underline }
+@media(max-width:760px) { .discovery { grid-template-columns:minmax(0,1fr) } }
 .result-summary { margin-bottom: 18px; color: #939e99; font-size: 12px; }
 .result-summary strong { color: #64887e; }
 @media (max-width: 680px) {

@@ -25,7 +25,13 @@ public final class BangumiModels {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Subject(long id, String name, String name_cn, Integer type, String date,
-                          Integer eps, String summary, Images images, Rating rating, Integer rank) {
+                          Integer eps, String summary, Images images, Rating rating, Integer rank,
+                          List<Genres.Tag> tags) {
+        public Subject(long id, String name, String name_cn, Integer type, String date,
+                       Integer eps, String summary, Images images, Rating rating, Integer rank) {
+            this(id, name, name_cn, type, date, eps, summary, images, rating, rank, List.of());
+        }
+
         public String cover() {
             return images == null ? "" : images.bestCover();
         }

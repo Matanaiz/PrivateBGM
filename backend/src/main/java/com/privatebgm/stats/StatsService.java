@@ -21,10 +21,12 @@ import java.util.stream.Collectors;
 public class StatsService {
     private final UserSubjectMapper userSubjectMapper;
     private final SubjectMapper subjectMapper;
+    private final GenreCache cache;
     private final CurrentUserService currentUserService;
 
     public StatsService(UserSubjectMapper userSubjectMapper, SubjectMapper subjectMapper,
-                        CurrentUserService currentUserService) {
+                        CurrentUserService currentUserService, GenreCache cache) {
+        this.cache = cache;
         this.userSubjectMapper = userSubjectMapper;
         this.subjectMapper = subjectMapper;
         this.currentUserService = currentUserService;
@@ -39,10 +41,20 @@ public class StatsService {
                         .stream().collect(Collectors.toMap(SubjectEntity::getId, Function.identity()));
 
         Map<String, Long> counts = new TreeMap<>();
+        var entries = new java.util.ArrayList<AirDateStatsResponse.Entry>();
+        boolean pending = false;
         long unknownCount = 0L;
         for (UserSubjectEntity footprint : footprints) {
             SubjectEntity subject = subjects.get(footprint.getSubjectId());
             String quarter = validAirQuarter(subject == null ? null : subject.getAirDate());
+            if (subject != null) {
+                var genres = cache.lookup(subject.getBgmSubjectId());
+                pending |= genres.pending();
+                String name = subject.getNameCn();
+                entries.add(new AirDateStatsResponse.Entry(subject.getBgmSubjectId(),
+                        name == null || name.isBlank() ? subject.getName() : name, subject.getCoverUrl(),
+                        quarter, footprint.getStatus().name(), genres.tags()));
+            }
             if (quarter == null) {
                 unknownCount += 1;
             } else {
@@ -52,7 +64,7 @@ public class StatsService {
         List<AirDateStatsResponse.QuarterCount> quarters = counts.entrySet().stream()
                 .map(entry -> new AirDateStatsResponse.QuarterCount(entry.getKey(), entry.getValue()))
                 .toList();
-        return new AirDateStatsResponse((long) footprints.size(), quarters, unknownCount);
+        return new AirDateStatsResponse((long) footprints.size(), quarters, unknownCount, entries, pending, com.privatebgm.bangumi.Genres.ALL);
     }
 
     private String validAirQuarter(String airDate) {

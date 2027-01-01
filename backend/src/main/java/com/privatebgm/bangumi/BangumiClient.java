@@ -86,6 +86,41 @@ public class BangumiClient {
                 .retrieve().body(BangumiModels.Subject.class));
     }
 
+    @Cacheable(cacheNames = "discovery", key = "'heat:' + #tag", sync = true)
+    public List<BangumiModels.Subject> popular(String tag) {
+        Map<String, Object> filter = new LinkedHashMap<>();
+        filter.put("type", List.of(2));
+        filter.put("nsfw", false);
+        if (!tag.isBlank()) filter.put("tag", List.of(tag));
+        int limit = tag.isBlank() ? 10 : 50;
+        var result = withRetry(() -> restClient.post().uri("/v0/search/subjects?limit={limit}&offset=0", limit)
+                .body(Map.of("keyword", "", "sort", "heat", "filter", filter))
+                .retrieve().body(BangumiModels.PagedSubject.class));
+        if (result == null) return List.of();
+        return result.safeData().stream()
+                .filter(subject -> tag.isBlank() || Genres.core(subject.tags()).contains(tag))
+                .limit(10).toList();
+    }
+
+    public record Broadcast(Weekday weekday, List<BangumiModels.Subject> items) {}
+    public record Weekday(int id) {}
+
+    @Cacheable(cacheNames = "discovery", key = "'calendar'", sync = true)
+    public List<Broadcast> calendar() {
+        Broadcast[] days = withRetry(() -> restClient.get().uri("/calendar")
+                .retrieve().body(Broadcast[].class));
+        return days == null ? List.of() : List.of(days);
+    }
+
+    public record Metadata(List<Genres.Tag> tags) {}
+
+    public List<Genres.Tag> genres(long id) {
+        Metadata data = withRetry(() -> restClient.get().uri("/v0/subjects/{id}", id)
+                .retrieve().body(Metadata.class));
+        if (data == null || data.tags() == null) throw new IllegalStateException("缺少标签数据");
+        return data.tags();
+    }
+
     private List<String> dateRange(int year, Integer quarter) {
         if (quarter == null) {
             return List.of(">=" + year + "-01-01", "<" + (year + 1) + "-01-01");
