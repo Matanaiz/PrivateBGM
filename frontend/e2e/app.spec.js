@@ -106,7 +106,9 @@ test('访客可以浏览、搜索、加入和编辑足迹并查看图表', async
   await mockApi(page)
   await page.goto('/')
 
-  await expect(page.getByRole('heading', { name: '2026 年 · 冬季新番' })).toBeVisible()
+  const now = new Date()
+  const expectedSeason = `${now.getFullYear()} 年 · ${'春夏秋冬'[Math.floor(now.getMonth() / 3)]}季新番`
+  await expect(page.getByRole('heading', { name: expectedSeason })).toBeVisible()
   await expect(page.getByText('测试动画', { exact: true })).toBeVisible()
   await page.screenshot({ path: 'test-results/home-desktop.png', fullPage: true })
 
@@ -527,12 +529,14 @@ test('播出季度统计包含全部足迹并支持滑块和手机布局', async
   await page.screenshot({ path: 'test-results/stats-air-quarters-mobile.png', fullPage: true })
 })
 
-test('主页可在 2019 年下面输入更早年份', async ({ page }) => {
+test('主页可在最近年份列表下面输入更早年份', async ({ page }) => {
+  const currentYear = new Date().getFullYear()
   await mockApi(page)
   await page.goto('/')
   await page.locator('.year-select').click()
   await expect(page.getByRole('option')).toHaveText([
-    '2026 年', '2025 年', '2024 年', '2023 年', '2022 年', '2021 年', '2020 年', '2019 年', '输入年份…',
+    ...Array.from({ length: 8 }, (_, index) => `${currentYear - index} 年`),
+    '输入年份…',
   ])
   await page.getByRole('option', { name: '输入年份…', exact: true }).click()
   const prompt = page.locator('.el-message-box')
@@ -545,7 +549,8 @@ test('主页可在 2019 年下面输入更早年份', async ({ page }) => {
   await prompt.getByRole('button', { name: '查询', exact: true }).click()
   await customYearRequest
   await expect(prompt).toBeHidden()
-  await expect(page.getByRole('heading', { name: '2018 年 · 冬季新番' })).toBeVisible()
+  const customYearSeason = `2018 年 · ${'春夏秋冬'[Math.floor(new Date().getMonth() / 3)]}季新番`
+  await expect(page.getByRole('heading', { name: customYearSeason })).toBeVisible()
   await expect(page.locator('.year-select')).toContainText('2018 年')
   await page.screenshot({ path: 'test-results/home-custom-year.png', fullPage: true })
 
