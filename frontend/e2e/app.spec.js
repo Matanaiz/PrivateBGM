@@ -565,6 +565,44 @@ test('主页可在最近年份列表下面输入更早年份', async ({ page }) 
   await expect(page.locator('.year-select')).toContainText('2018 年')
 })
 
+test('快速切换年份时旧请求不会覆盖新结果', async ({ page }) => {
+  const currentYear = new Date().getFullYear()
+  const targetYear = currentYear - 1
+  let releaseInitial
+  const initialGate = new Promise((resolve) => { releaseInitial = resolve })
+  await mockApi(page)
+  await page.route('http://127.0.0.1:5173/api/subjects/season**', async (route) => {
+    const selectedYear = Number(new URL(route.request().url()).searchParams.get('year'))
+    if (selectedYear === currentYear) await initialGate
+    await route.fulfill({
+      json: response({
+        year: selectedYear,
+        quarter: 1,
+        offline: false,
+        records: [{ ...subject, bgmSubjectId: selectedYear, nameCn: `${selectedYear} 测试动画` }],
+      }),
+    })
+  })
+  const initialRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url())
+    return url.pathname === '/api/subjects/season' && url.searchParams.get('year') === String(currentYear)
+  })
+  await page.goto('/')
+  await initialRequest
+  await page.locator('.year-select').click()
+  await page.getByRole('option', { name: `${targetYear} 年`, exact: true }).click()
+  await expect(page.getByText(`${targetYear} 测试动画`, { exact: true })).toBeVisible()
+
+  const initialResponse = page.waitForResponse((response) => {
+    const url = new URL(response.url())
+    return url.pathname === '/api/subjects/season' && url.searchParams.get('year') === String(currentYear)
+  })
+  releaseInitial()
+  await (await initialResponse).finished()
+  await expect(page.getByText(`${currentYear} 测试动画`, { exact: true })).toHaveCount(0)
+  await expect(page.getByText(`${targetYear} 测试动画`, { exact: true })).toBeVisible()
+})
+
 test('呆猫要求先取得额度，固定深度思考三秒并返回自己的答案', async ({ page }) => {
   const runtimeErrors = []
   const missingAssets = []

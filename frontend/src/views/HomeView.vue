@@ -22,22 +22,26 @@ const showAll = ref(false)
 const dialogOpen = ref(false)
 const dialogId = ref(null)
 let previousYear = currentYear
+let loadSequence = 0
 const visibleRecords = computed(() => showAll.value ? records.value : records.value.slice(0, 24))
 
 async function loadSeason() {
+  const sequence = ++loadSequence
   loading.value = true
   failed.value = false
   offline.value = false
   showAll.value = false
   try {
     const data = await getSeason({ year: year.value, quarter: quarter.value })
+    if (sequence !== loadSequence) return
     records.value = data.records
     offline.value = data.offline
   } catch {
+    if (sequence !== loadSequence) return
     failed.value = true
     records.value = []
   } finally {
-    loading.value = false
+    if (sequence === loadSequence) loading.value = false
   }
 }
 
