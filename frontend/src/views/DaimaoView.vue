@@ -50,6 +50,13 @@ function submitAnswer() {
   })
 }
 
+function cancelAnswer() {
+  if (stage.value !== 'answering') return
+  pendingQuestion.value = ''
+  answer.value = ''
+  stage.value = 'editing'
+}
+
 function sendQuestion() {
   if (quota.value < 1 || stage.value !== 'ready') return
   const askedQuestion = pendingQuestion.value
@@ -145,31 +152,44 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <section v-if="stage === 'answering'" class="cat-question" aria-labelledby="cat-question-title">
-        <div class="quiz-heading">
-          <img :src="thinkingImage" alt="" width="38" height="38" />
-          <div>
-            <h3 id="cat-question-title">呆猫问了你一个问题</h3>
-            <p>回答后获得 1 次提问次数</p>
+      <el-dialog
+        :model-value="stage === 'answering'"
+        width="min(520px, calc(100vw - 32px))"
+        class="daimao-quiz-dialog"
+        title="呆猫向你提问"
+        align-center
+        append-to-body
+        @close="cancelAnswer"
+      >
+        <template #header>
+          <div class="quiz-heading">
+            <img :src="thinkingImage" alt="" width="38" height="38" />
+            <div>
+              <h3 id="cat-question-title">呆猫向你提问</h3>
+              <p>回答后获得 1 次提问次数</p>
+            </div>
           </div>
-        </div>
-        <blockquote>{{ catQuestion }}</blockquote>
-        <label class="answer-label" for="daimao-answer">你的回答</label>
-        <el-input
-          id="daimao-answer"
-          v-model="answer"
-          type="textarea"
-          :rows="4"
-          maxlength="4000"
-          show-word-limit
-          resize="vertical"
-          aria-label="回答呆猫的问题"
-          placeholder="回答呆猫的问题吧"
-        />
-        <div class="quiz-actions">
-          <el-button type="primary" :disabled="!answer.trim()" @click="submitAnswer">回答并获得次数</el-button>
-        </div>
-      </section>
+        </template>
+        <section class="cat-question" aria-labelledby="cat-question-title">
+          <blockquote>{{ catQuestion }}</blockquote>
+          <label class="answer-label" for="daimao-answer">你的回答</label>
+          <el-input
+            id="daimao-answer"
+            v-model="answer"
+            type="textarea"
+            :rows="4"
+            maxlength="4000"
+            show-word-limit
+            resize="vertical"
+            aria-label="回答呆猫的问题"
+            placeholder="回答呆猫的问题吧"
+          />
+          <div class="quiz-actions">
+            <el-button @click="cancelAnswer">稍后再答</el-button>
+            <el-button type="primary" :disabled="!answer.trim()" @click="submitAnswer">回答并获得次数</el-button>
+          </div>
+        </section>
+      </el-dialog>
 
       <section class="composer" aria-label="提问区">
         <div class="composer-label">
@@ -233,7 +253,8 @@ onBeforeUnmount(() => {
 .thinking-panel { display: flex; align-items: center; justify-content: center; gap: 20px; padding: 12px; color: #52645c; text-align: left; }
 .thinking-panel img { width: 150px; height: 150px; object-fit: contain; }
 .thinking-panel h3 { font-size: 16px; font-weight: 600; }
-.cat-question { margin: 0 22px 22px; padding: 18px; border: 1px solid #dfe7e2; border-radius: 16px; background: #f7f9f7; }
+:global(.daimao-quiz-dialog) { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); }
+:global(.daimao-quiz-dialog .el-dialog__body) { overflow-y: auto; }
 .quiz-heading { display: flex; align-items: center; gap: 10px; }
 .quiz-heading img { width: 38px; height: 38px; border-radius: 12px; object-fit: cover; }
 .quiz-heading h3 { color: #40534b; font-size: 14px; }
@@ -259,7 +280,6 @@ onBeforeUnmount(() => {
   .cat-profile { padding: 15px; }
   .message-list { padding: 20px 14px; }
   .message-content { max-width: 84%; }
-  .cat-question { margin: 0 14px 16px; padding: 14px; }
   .composer { padding: 16px 14px; }
   .quiz-actions, .composer-actions { align-items: stretch; flex-direction: column; gap: 10px; }
   .composer-actions > div { display: grid; grid-template-columns: 1fr 1fr; }
