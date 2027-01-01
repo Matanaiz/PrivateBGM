@@ -65,12 +65,12 @@ public class SubjectService {
         return subjects.stream().map(SubjectSummaryResponse::fromRemote).toList();
     }
 
-    public SeasonResponse getSeason(int year, int quarter) {
+    public SeasonResponse getSeason(int year, int quarter, String sort) {
         if (mode == BangumiMode.OFFLINE) {
-            return offlineSeason(year, quarter);
+            return offlineSeason(year, quarter, sort);
         }
         try {
-            List<SubjectSummaryResponse> records = withFootprints(bangumiClient.getSeason(year, quarter).stream()
+            List<SubjectSummaryResponse> records = withFootprints(bangumiClient.getSeason(year, quarter, sort).stream()
                     .map(SubjectSummaryResponse::fromRemote).toList());
             return new SeasonResponse(year, quarter, records, false);
         } catch (BusinessException exception) {
@@ -78,7 +78,7 @@ public class SubjectService {
                 throw exception;
             }
             log.warn("Bangumi 季度请求不可用，改用本地缓存与快照：{}", exception.getMessage());
-            return offlineSeason(year, quarter);
+            return offlineSeason(year, quarter, sort);
         }
     }
 
@@ -155,13 +155,16 @@ public class SubjectService {
         }
     }
 
-    private SeasonResponse offlineSeason(int year, int quarter) {
+    private SeasonResponse offlineSeason(int year, int quarter, String sort) {
+        Comparator<SubjectEntity> localSort = "score".equals(sort)
+                ? Comparator.comparing(SubjectEntity::getRatingScore,
+                        Comparator.nullsLast(Comparator.reverseOrder()))
+                : Comparator.comparing(SubjectEntity::getAirDate,
+                        Comparator.nullsLast(Comparator.naturalOrder()));
         List<SubjectSummaryResponse> records = offlineSubjects().values().stream()
                 .filter(subject -> matchesDate(subject.getAirDate(), year, quarter))
-                .sorted(Comparator.comparing(SubjectEntity::getAirDate,
-                                Comparator.nullsLast(Comparator.naturalOrder()))
-                        .thenComparing(subject -> safe(subject.getNameCn()).isBlank()
-                                ? safe(subject.getName()) : subject.getNameCn()))
+                .sorted(localSort.thenComparing(subject -> safe(subject.getNameCn()).isBlank()
+                        ? safe(subject.getName()) : subject.getNameCn()))
                 .map(SubjectSummaryResponse::fromEntity).toList();
         return new SeasonResponse(year, quarter, withFootprints(records), true);
     }

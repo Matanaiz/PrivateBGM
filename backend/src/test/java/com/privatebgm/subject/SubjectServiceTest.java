@@ -59,10 +59,10 @@ class SubjectServiceTest {
     @Test
     void onlineModeDoesNotHideUpstreamFailures() {
         BusinessException failure = new BusinessException(HttpStatus.BAD_GATEWAY, "网络不可用");
-        when(bangumiClient.getSeason(2026, 4)).thenThrow(failure);
+        when(bangumiClient.getSeason(2026, 4, "heat")).thenThrow(failure);
 
         BusinessException actual = assertThrows(BusinessException.class,
-                () -> service("ONLINE").getSeason(2026, 4));
+                () -> service("ONLINE").getSeason(2026, 4, "heat"));
 
         assertSame(failure, actual);
         verify(offlineCatalogService, never()).entries();

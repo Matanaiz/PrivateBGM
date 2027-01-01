@@ -9,6 +9,7 @@ import com.privatebgm.subject.dto.SubjectSummaryResponse;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -45,11 +46,12 @@ public class SubjectController {
     public ApiResponse<SeasonResponse> season(
             @RequestParam(required = false) @Min(value = 1900, message = "年份不正确") Integer year,
             @RequestParam(required = false) @Min(value = 1, message = "季度不正确")
-            @Max(value = 4, message = "季度不正确") Integer quarter) {
+            @Max(value = 4, message = "季度不正确") Integer quarter,
+            @RequestParam(defaultValue = "heat") @Pattern(regexp = "heat|score", message = "排序方式不正确") String sort) {
         int currentYear = Year.now().getValue();
         int targetYear = year == null ? currentYear : year;
         int targetQuarter = quarter == null ? (java.time.LocalDate.now().getMonthValue() - 1) / 3 + 1 : quarter;
-        return ApiResponse.ok(subjectService.getSeason(targetYear, targetQuarter));
+        return ApiResponse.ok(subjectService.getSeason(targetYear, targetQuarter, sort));
     }
 
     @GetMapping("/search")

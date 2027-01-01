@@ -22,9 +22,9 @@
 
 `BANGUMI_MODE` 支持三种模式：`ONLINE` 严格在线，`AUTO` 上游故障时自动回退本地资料（默认），`OFFLINE` 完全不请求 Bangumi。本地资料来自 MySQL `subject` 缓存和后端内置 JSON 快照，不是完整 Bangumi 数据库。
 
-### `GET /api/subjects/season?year=2026&quarter=4`
+### `GET /api/subjects/season?year=2026&quarter=4&sort=heat`
 
-年份和季度均可省略，默认当前自然季度。在线时分别读取三个月并合并去重；离线时只筛选本地资料中符合季度的条目。返回 `year`、`quarter`、`records`、`offline`。
+年份和季度均可省略，默认当前自然季度。`sort` 支持 `heat`（Bangumi 收藏人数降序，默认）和 `score`（Bangumi 评分降序），其他值返回 400。在线时使用 Bangumi 搜索接口的全局排序并翻页合并、去重；离线时只筛选本地资料中符合季度的条目，评分排序使用本地已有评分，本地资料没有完整收藏人数时保持本地列表顺序。返回 `year`、`quarter`、`records`、`offline`。
 
 ### `GET /api/subjects/search`
 

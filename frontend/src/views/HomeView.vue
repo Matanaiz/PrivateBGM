@@ -14,6 +14,7 @@ const recentYears = Array.from({ length: 8 }, (_, index) => currentYear - index)
 const year = ref(currentYear)
 const customYear = ref(null)
 const quarter = ref(currentQuarter())
+const sort = ref('heat')
 const records = ref([])
 const loading = ref(true)
 const failed = ref(false)
@@ -32,7 +33,7 @@ async function loadSeason() {
   offline.value = false
   showAll.value = false
   try {
-    const data = await getSeason({ year: year.value, quarter: quarter.value })
+    const data = await getSeason({ year: year.value, quarter: quarter.value, sort: sort.value })
     if (sequence !== loadSequence) return
     records.value = data.records
     offline.value = data.offline
@@ -89,7 +90,7 @@ onMounted(loadSeason)
       <div class="page-head">
         <div>
           <h1>{{ year }} 年 · {{ quarterNames[quarter] }}季新番</h1>
-          <p class="page-description">{{ offline ? '仅展示本地缓存和快照中符合本季的作品。' : '按 Bangumi 排名整理，当季三个月的动画已合并去重。' }}</p>
+          <p class="page-description">{{ offline ? '仅展示本地缓存和快照中符合本季的作品。' : '当季动画已合并去重，可按收藏人数或评分排序。' }}</p>
         </div>
         <div class="toolbar season-toolbar">
           <el-select v-model="year" class="year-select" aria-label="选择年份" @change="selectYear">
@@ -99,6 +100,10 @@ onMounted(loadSeason)
           </el-select>
           <el-select v-model="quarter" class="quarter-select" aria-label="选择季度" @change="loadSeason">
             <el-option v-for="item in 4" :key="item" :label="`${quarterNames[item]}季`" :value="item" />
+          </el-select>
+          <el-select v-model="sort" class="home-sort-select" aria-label="主页排序方式" @change="loadSeason">
+            <el-option label="按热度（收藏人数）" value="heat" />
+            <el-option label="Bangumi 评分从高到低" value="score" />
           </el-select>
           <el-button :icon="Refresh" :loading="loading" aria-label="刷新当前季度" @click="loadSeason">刷新</el-button>
         </div>
@@ -142,8 +147,8 @@ onMounted(loadSeason)
 .more-row .is-rotated { transform: rotate(180deg); }
 .empty-state .el-button { margin-top: 20px; }
 @media (max-width: 680px) {
-  .season-toolbar { width: 100%; }
-  .year-select { flex: 1; }
-  .quarter-select { flex: 1; }
+  .season-toolbar { width: 100%; flex-wrap: wrap; }
+  .year-select, .quarter-select { flex: 1 1 110px; min-width: 0; }
+  .home-sort-select { flex: 1 1 190px; min-width: 0; }
 }
 </style>

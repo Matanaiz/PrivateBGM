@@ -477,6 +477,31 @@ test('主页保存到足迹后保留当前列表，不重新请求季度', async
   await page.screenshot({ path: 'test-results/home-save-no-reload.png', fullPage: true })
 })
 
+test('主页默认按收藏人数排序并可切换 Bangumi 评分降序', async ({ page }) => {
+  const seasonSorts = []
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (url.pathname === '/api/subjects/season') seasonSorts.push(url.searchParams.get('sort'))
+  })
+  await mockApi(page)
+  await page.goto('/')
+  await expect(page.getByText('测试动画', { exact: true })).toBeVisible()
+  await expect(page.locator('.home-sort-select')).toContainText('按热度（收藏人数）')
+  expect(seasonSorts).toEqual(['heat'])
+
+  const scoreRequest = page.waitForRequest((request) => {
+    const url = new URL(request.url())
+    return url.pathname === '/api/subjects/season' && url.searchParams.get('sort') === 'score'
+  })
+  await page.locator('.home-sort-select').click()
+  await page.getByRole('option', { name: 'Bangumi 评分从高到低', exact: true }).click()
+  await scoreRequest
+  await expect(page.locator('.home-sort-select')).toContainText('Bangumi 评分从高到低')
+  await expect(page.getByText('测试动画', { exact: true })).toBeVisible()
+  expect(seasonSorts).toEqual(['heat', 'score'])
+  await page.screenshot({ path: 'test-results/home-sort-score.png', fullPage: true })
+})
+
 test('首页和搜索季度可用且仅显示季节名称', async ({ page }) => {
   await mockApi(page)
   await page.goto('/')

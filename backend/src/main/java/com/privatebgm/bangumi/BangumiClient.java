@@ -12,7 +12,6 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
 import java.time.Duration;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,7 +46,7 @@ public class BangumiClient {
         if (criteria.year() != null) {
             filter.put("air_date", dateRange(criteria.year(), criteria.quarter()));
         }
-        Map<String, Object> body = Map.of("keyword", criteria.keyword(), "sort", "match", "filter", filter);
+        Map<String, Object> body = Map.of("keyword", criteria.keyword(), "sort", criteria.sort(), "filter", filter);
         return withRetry(() -> restClient.post()
                 .uri(uri -> uri.path("/v0/search/subjects")
                         .queryParam("limit", criteria.limit())
@@ -56,14 +55,14 @@ public class BangumiClient {
                 .retrieve().body(BangumiModels.PagedSubject.class));
     }
 
-    @Cacheable(cacheNames = "bangumiSeason", key = "#year + '-' + #quarter")
-    public List<BangumiModels.Subject> getSeason(int year, int quarter) {
+    @Cacheable(cacheNames = "bangumiSeason", key = "#year + '-' + #quarter + '-' + #sort")
+    public List<BangumiModels.Subject> getSeason(int year, int quarter, String sort) {
         List<BangumiModels.Subject> merged = new java.util.ArrayList<>();
         int offset = 0;
         long total = Long.MAX_VALUE;
         while (offset < total) {
             // Bangumi 当前把季度空关键词搜索强制为每页 20 条，按实际返回数量继续翻页。
-            BangumiModels.PagedSubject page = search(new SearchCriteria("", year, quarter, 20, offset));
+            BangumiModels.PagedSubject page = search(new SearchCriteria("", year, quarter, 20, offset, sort));
             if (page == null) {
                 throw new BusinessException(HttpStatus.BAD_GATEWAY, "Bangumi 返回了空季度列表");
             }
@@ -73,10 +72,8 @@ public class BangumiClient {
             total = page.total();
             offset += records.size();
         }
-        return merged.stream()
-                .sorted(Comparator.comparing(BangumiModels.Subject::rank,
-                        Comparator.nullsLast(Comparator.naturalOrder())))
-                .toList();
+        // 保留 Bangumi 搜索接口的全局排序，避免分页合并且二次排序破坏热度或评分顺序。
+        return merged;
     }
 
     public BangumiModels.Subject getSubject(long bgmId) {
@@ -168,6 +165,9 @@ public class BangumiClient {
         }
     }
 
-    public record SearchCriteria(String keyword, Integer year, Integer quarter, int limit, int offset) {
+    public record SearchCriteria(String keyword, Integer year, Integer quarter, int limit, int offset, String sort) {
+        public SearchCriteria(String keyword, Integer year, Integer quarter, int limit, int offset) {
+            this(keyword, year, quarter, limit, offset, "match");
+        }
     }
 }

@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.privatebgm.common.BusinessException;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.client.RestClient;
 
@@ -31,8 +33,9 @@ class BangumiClientTest {
         assertEquals("Bangumi 连接失败，请开启 VPN 后重试", exception.getMessage());
     }
 
-    @Test
-    void seasonUsesDateSearchAndLoadsEveryPage() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"heat", "score"})
+    void seasonUsesDateSearchAndLoadsEveryPage(String sort) throws Exception {
         ObjectMapper json = new ObjectMapper();
         List<String> requests = new CopyOnWriteArrayList<>();
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -64,7 +67,7 @@ class BangumiClientTest {
             String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
             BangumiClient client = new BangumiClient(RestClient.builder(), baseUrl, "PrivateBGM-Test", 1000, 1000);
 
-            List<BangumiModels.Subject> result = client.getSeason(2027, 1);
+            List<BangumiModels.Subject> result = client.getSeason(2027, 1, sort);
 
             assertEquals(122, result.size());
             assertEquals(7, requests.size());
@@ -73,6 +76,7 @@ class BangumiClientTest {
             }
             assertTrue(requests.get(0).contains(">=2027-01-01"));
             assertTrue(requests.get(0).contains("<2027-04-01"));
+            assertTrue(requests.get(0).contains("\"sort\":\"" + sort + "\""));
         } finally {
             server.stop(0);
         }
