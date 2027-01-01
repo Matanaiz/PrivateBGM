@@ -56,26 +56,24 @@ public class BangumiClient {
                 .retrieve().body(BangumiModels.PagedSubject.class));
     }
 
-    @Cacheable(cacheNames = "bangumiSeasonMonth", key = "#year + '-' + #month")
-    public List<BangumiModels.Subject> browseMonth(int year, int month) {
-        BangumiModels.PagedSubject result = withRetry(() -> restClient.get()
-                .uri(uri -> uri.path("/v0/subjects")
-                        .queryParam("type", 2)
-                        .queryParam("sort", "rank")
-                        .queryParam("year", year)
-                        .queryParam("month", month)
-                        .queryParam("limit", 100)
-                        .queryParam("offset", 0).build())
-                .retrieve().body(BangumiModels.PagedSubject.class));
-        return result == null ? List.of() : result.safeData();
-    }
-
+    @Cacheable(cacheNames = "bangumiSeason", key = "#year + '-' + #quarter")
     public List<BangumiModels.Subject> getSeason(int year, int quarter) {
-        Map<Long, BangumiModels.Subject> merged = new LinkedHashMap<>();
-        for (int month = (quarter - 1) * 3 + 1; month <= (quarter - 1) * 3 + 3; month++) {
-            browseMonth(year, month).forEach(subject -> merged.putIfAbsent(subject.id(), subject));
+        List<BangumiModels.Subject> merged = new java.util.ArrayList<>();
+        int offset = 0;
+        long total = Long.MAX_VALUE;
+        while (offset < total) {
+            // Bangumi 当前把季度空关键词搜索强制为每页 20 条，按实际返回数量继续翻页。
+            BangumiModels.PagedSubject page = search(new SearchCriteria("", year, quarter, 20, offset));
+            if (page == null) {
+                throw new BusinessException(HttpStatus.BAD_GATEWAY, "Bangumi 返回了空季度列表");
+            }
+            List<BangumiModels.Subject> records = page.safeData();
+            if (records.isEmpty()) break;
+            merged.addAll(records);
+            total = page.total();
+            offset += records.size();
         }
-        return merged.values().stream()
+        return merged.stream()
                 .sorted(Comparator.comparing(BangumiModels.Subject::rank,
                         Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();

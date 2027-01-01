@@ -344,6 +344,7 @@ test('足迹默认按播出时间排序，并支持评分筛选、卡片动效�
   await page.locator('.sort-select').click()
   await page.getByRole('option', { name: '按添加时间', exact: true }).click()
   await createdAtRequest
+  await expect(page.locator('.el-select-dropdown:visible')).toHaveCount(0)
   await page.screenshot({ path: 'test-results/footprints-desktop.png', fullPage: true })
 
   await page.setViewportSize({ width: 375, height: 812 })
